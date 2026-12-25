@@ -1,0 +1,117 @@
+"""Private dashboards share live PTYs but never take over an attached controller."""
+
+import fcntl
+import os
+import pty
+import select
+import struct
+import termios
+import uuid
+from contextlib import contextmanager
+from functools import partial
+
+from support import app, append, root, stub, tmux, wait_for
+
+private = partial(tmux, server="agentwatch-live")
+(root / "launches").touch()
+(root / "attach").touch()
+for binary in ("claude", "gemini"):
+    stub(binary, 'echo "$2 $$" >> "$HOME/launches"\necho "$2 $$"\nread answer')
+stub("osascript", 'echo "$3" >> "$HOME/attach"')
+claude, gemini = str(uuid.uuid4()), str(uuid.uuid4())
+append(
+    root / "sessions/1.json",
+    pid=os.getpid(),
+    sessionId=claude,
+    status="waiting",
+    cwd=str(root),
+    name="One",
+)
+chat = root / ".gemini/tmp/demo/chats/session-test.jsonl"
+chat.parent.mkdir(parents=True)
+(chat.parent.parent / ".project_root").write_text(str(root))
+append(chat, sessionId=gemini, projectHash="demo")
+append(chat, id="123", type="user", content=[dict(text="Two")])
+
+
+@contextmanager
+def launch():
+    pid, fd = pty.fork()
+    if not pid:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        os.execl(app, str(app))
+
+    def console():
+        while select.select([fd], [], [], 0)[0]:
+            data = os.read(fd, 65536)
+            if not data:
+                break
+            output.extend(data)
+        return output
+
+    output = bytearray()
+    try:
+        yield console
+    finally:
+        os.close(fd)
+        os.waitpid(pid, 0)
+
+
+def home():
+    return private("list-panes", "-a", "-f", "#{@aw_home}", "-F", "#{pane_id}")
+
+
+def panes():
+    return private(
+        "list-panes",
+        "-a",
+        "-f",
+        "#{@aw_agent}",
+        "-F",
+        "#{pane_id} #{pane_pid} #{pane_tty} #{@aw_agent}",
+    )
+
+
+def quit_dashboard(target):
+    private("send-keys", "-t", target, "q")
+    wait_for(lambda: str(not private("list-clients")), "True")
+
+
+try:
+    with launch() as read:
+        wait_for(read, b"AGENTWATCH")
+        first = home()
+        private("send-keys", "-t", first, "l", "Enter")
+        side = wait_for(panes, claude).split()[0]
+        private("select-pane", "-t", first)
+        private("send-keys", "-t", first, "g", "o")
+        original = sorted(wait_for(panes, gemini).splitlines())
+        wait_for(lambda: (root / "launches").read_text(), gemini)
+        with launch() as second:
+            wait_for(second, b"already open")
+            assert home() == first
+        quit_dashboard(first)
+
+    os.environ["AGENTWATCH_USD_PER_MILLION"] = '{"Claude":4}'
+    os.environ["DELEGATE_HOST"] = "fixture-host"
+    with launch() as read:
+        wait_for(read, b"AGENTWATCH")
+        current = home()
+        assert current and current != first
+        for name in ("AGENTWATCH_USD_PER_MILLION", "DELEGATE_HOST"):
+            assert private("show-environment", "-t", current, name) == f"{name}={os.environ[name]}"
+        private("send-keys", "-t", current, "l", "Enter")
+        wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), side)
+        private("select-pane", "-t", current)
+        private("send-keys", "-t", current, "g", "o")
+        wait_for(lambda: str(len((root / "attach").read_text().splitlines())), "2")
+        assert sorted(panes().splitlines()) == original
+        assert len((root / "launches").read_text().splitlines()) == 2
+        private("send-keys", "-t", side, "Enter")
+        wait_for(lambda: str(claude not in panes()), "True")
+        private("send-keys", "-t", current, "l", "Enter")
+        replacement = wait_for(panes, claude)
+        assert not any(line.startswith(side + " ") for line in replacement.splitlines())
+        quit_dashboard(current)
+finally:
+    private("kill-server")

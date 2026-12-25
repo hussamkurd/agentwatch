@@ -1,0 +1,197 @@
+# AgentWatch user guide
+
+[Overview](../README.md) · [All keyboard shortcuts](shortcuts.md) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
+
+Track local Claude Code, Codex, Gemini CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+
+## Build and run
+
+Check `python3 --version`, `git --version` and `tmux -V`. If you use Homebrew, `brew install python tmux` supplies Python and tmux. Run your chosen CLI directly once to sign in and confirm it works. Open a regular macOS terminal outside tmux.
+
+```sh
+git clone https://github.com/hussamkurd/agentwatch.git
+cd agentwatch
+python3 build.py
+./dist/agentwatch
+```
+
+The build produces a self-contained executable Python archive. You can move it to another folder or use a symlink. Keep it in place while the dashboard is running because tmux launches the same file for new windows, links and Mac mini jobs. Start a fresh dashboard after updating the file.
+
+For a one-time report, run `./dist/agentwatch --once --hours 48`. Use `--hours 48` alone for an interactive dashboard with a longer recent activity window. The default is 24 hours. Use `--help` to see command options.
+
+### Optional shell installation
+
+The following commands replace any existing file at `~/.local/bin/agentwatch`. Skip this step if you prefer to run from the checkout.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+install -m 755 dist/agentwatch "$HOME/.local/bin/agentwatch"
+export PATH="$HOME/.local/bin:$PATH"
+agentwatch
+```
+
+Keep the export line in your shell profile if needed for later terminals. Examples below use `agentwatch`. Substitute `./dist/agentwatch` when running from the checkout.
+
+## Review a Codex task
+
+The screenshots use fictional local sessions. To follow along, substitute a ticket or project of your own. If the list is empty, press **n**, choose an agent with **Tab**, type an existing project path and press **Enter**. Send a task in the agent prompt. Use **Ctrl+B** then **h** to see the list again.
+
+![Dashboard showing a decision, active checks and ready replies](screenshots/dashboard.png)
+
+**1. Decide what needs attention.** In this example, the refund question can block another task. Highlight `PAY-42` and press **Space** to read it. Close the preview with **Esc**. Press **Enter** to answer in the session. Leave `API-87` running while its check finishes. The indented verification job under `CAT-13` is still working too.
+
+**2. Narrow the list.** Press **c** to see Codex only. In this example the checkout fix has a completed turn and the other three sessions are quiet. Quiet means there is no clear current activity signal. Treat it as a reason to check the session if its state matters.
+
+![Four Codex sessions, with SHOP-28 selected](screenshots/codex.png)
+
+Press **a** to include all providers. Press **/**, type `SHOP-28` and press **Enter** to apply the search. Check that the selected row says `storefront`. The footer shows the session ID and branch so you can distinguish similar tasks.
+
+![Search results for SHOP-28 with branch and token count](screenshots/search.png)
+
+**3. Read the reply.** Press **Space**. The sample answer says that a large discount cannot make the order total negative. Look for that specific edge case during review.
+
+![Codex reply about checkout discounts and two passing tests](screenshots/preview.png)
+
+**4. Check the files.** Press **Esc**, then **v**. The first status column shows staged changes and the second shows working tree changes. Here `.M` means an unstaged edit to `checkout.py` and `A.` means a staged addition of `test_checkout.py`. If multiple agents share a directory, verify who changed each file before committing.
+
+![Git panel showing feature/storefront and two changed files](screenshots/git.png)
+
+**5. Follow up or finish.** Close the panel and press **Enter** to ask Codex a follow-up. Click the sidebar to return. For extra room use **o** from the list. After reviewing a ready reply, press **d**. This changes your local review state without merging code or changing Jira.
+
+![Compact sidebar beside the simulated Codex console](screenshots/split.png)
+
+Clear the query with **/**, **Ctrl+U**, **Enter**. Use **G** to group by project when reviewing work across repositories. Press **q** from the list to leave.
+
+## Find the next session
+
+Press **m** for actions on the highlighted row or **?** for help. Use the arrow keys and Enter in the menu, or press a listed shortcut. Escape cancels.
+
+| Key | Action |
+| --- | --- |
+| Space | Preview the last recorded assistant reply. Use the arrow keys to scroll. |
+| `/` | Search by title, local name, project or ticket. Clear with Ctrl+U and Enter. |
+| `G` | Cycle through status, project, ticket and agent groups. |
+| `e` and `p` | Rename locally or toggle a pin. Clear the name to restore the original label. |
+| `v` | Inspect Git changes in the selected checkout. |
+| `U` | View today's recorded token usage and configured estimates. |
+| `A` and `!` | Toggle desktop alerts or jump to the latest alerted session. |
+
+![Actions available for the selected checkout task](screenshots/actions.png)
+
+Requests for input, blocked tools and reported failures come first. Within a priority, pins precede recent interactions. Linked jobs appear beneath their source in status view. Other groupings nest them only when they share the same group. When a filter removes the parent, matching jobs remain visible. A running job keeps its parent active even when the job is hidden. Open the job to retrieve results. Refreshing the list never contacts the SSH host.
+
+Alerts are off by default. When enabled, AgentWatch sends generic macOS notifications for new attention and completion transitions while monitoring the list. The first refresh sets a baseline. Hidden sessions do not trigger alerts. macOS notification settings may prevent delivery.
+
+## Start work
+
+| In the list | Action |
+| --- | --- |
+| `n` | Pick an agent and project for the side pane |
+| `N` | Open Terminal immediately and choose an agent and project there |
+| `D` | Delegate the selected session’s task with its project locked |
+| `M` | Choose a project for a separate new remote job |
+| Enter or click a row | Open that session on the right |
+| `o` | Open the selected session in its own Terminal window |
+| `R` | Start the remote control flow for local Claude or Codex |
+
+Claude is selected first. Use Tab or the left and right arrows to change agent. Search by typing, or enter a folder path. Use the up and down arrows and press Enter to confirm. Escape cancels. Allow macOS Terminal automation when prompted if you want standalone windows.
+
+When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the sidebar or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
+
+## Return to your shell
+
+Press **q** from the list to return to your original shell. **Escape** clears an active search first and quits when search is clear. From the side agent, press **Ctrl+B**, release, then **q**. Running agents stay in tmux. **Ctrl+B** then **h** returns to the list instead. These prefix shortcuts apply to the private AgentWatch dashboard. When you start inside your own tmux session, quit from the list.
+
+## Recover running work
+
+Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. Detach first if you want to move that process into the sidebar.
+
+Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
+
+## Review and organize
+
+- Use arrows or j/k to move, Tab to filter, and a/c/l/g for all, Codex, Claude or Gemini. Use r to refresh and q to quit.
+- ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
+- Use d to mark the displayed revision reviewed until the dashboard closes. Use x to hide a row, X to hide its visible section, H to view hidden rows and x again to restore. Use u to undo the last visibility change. These actions leave the conversation and running agent alone.
+
+### Jira and links
+
+Set your own Jira site before launching. Use the site base URL without a ticket path.
+
+```sh
+export AGENTWATCH_JIRA_URL="https://jira.example.org"
+agentwatch
+```
+
+Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click supported web links in the agent pane to open them in your browser. The first click on the sidebar restores the full list.
+
+## Interpret the evidence
+
+Activity, preview and test results use the last 256 KiB of a supported local session log. A long answer or a missing log can make the preview unavailable. Tool output and reasoning are excluded. Test labels reflect recorded commands and outcomes. AgentWatch does not run your tests. Git reports the shared checkout, including untracked file names. Line totals cover tracked text changes against HEAD.
+
+Usage covers local calendar days. It uses up to 8 MiB per log and excludes unsupported or untimed events. Treat totals as partial. The daily view is independent of list filters. Row totals remain cumulative. To see estimates, set a blended USD price per million tokens for each provider you use. For example, with **illustrative rates only**, you could run the following command.
+
+```sh
+export AGENTWATCH_USD_PER_MILLION='{"Claude":3.5,"Codex":2,"Gemini":1}'
+agentwatch
+```
+
+![Daily usage with partial coverage and example rates](screenshots/usage.png)
+
+The example records 68,770 tokens across three providers. A dash on a session means usage is unavailable. Rates are local estimates. They do not model per-model tiers, actual invoices or subscription limits. Missing rates leave costs unknown.
+
+## Access and storage
+
+### Control a local session
+
+Select a local Claude or Codex session and press **R**. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
+
+### Hand work to another machine
+
+This optional integration needs a separately installed compatible delegation helper and a trusted SSH host with the chosen agent available. The helper is outside this repository. Local monitoring works without it.
+
+![Handoff from the selected Codex task to Claude with the project locked](screenshots/handoff.png)
+
+Press **D** to see the source session, project and task. Tab changes only the remote agent. Enter opens a handoff in that project. Add instructions and enter a single dot on its own line, or enter just the dot to use the displayed task. The remote prompt includes the displayed task and your additions. The source session ID and transcript stay local. The remote result is a separate job linked to that session.
+
+AgentWatch looks for the `delegate-ssh` skill in `~/.agents/skills` or `~/.claude/skills` and falls back to the older `delegate-mac-mini` helper. Use `DELEGATE_HOST` or enter a trusted SSH destination when asked. Check the destination before confirming. New SSH jobs remember it for retries. A project copy is optional and may include secrets. Edit mode returns a patch for manual review. Check the form warnings before allowing access.
+
+For a separate task, press **M** and select the project yourself. For example, use **D** to review the selected checkout fix on a second machine and **M** to investigate an unrelated build failure.
+
+### Local data
+
+AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` before launch for custom locations. AgentWatch reads local CLI metadata and logs. It stores local names, pins, alert settings, visibility and interaction times in `$XDG_STATE_HOME/agentwatch/hidden.sqlite` and job summaries under `mini/`, defaulting to `~/.local/state/agentwatch`. Keep this directory private.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **r**. Check the CLI account, log directory and `--hours` setting. |
+| Side pane stays open | Release Control and B before typing lowercase **h**. Click the sidebar, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
+| **N** or **D** types a letter | The agent has focus. Use **Ctrl+B** then **Shift+N** or **Shift+D** on the private server. |
+| No standalone window | Check macOS Automation permission for the calling app to control Terminal. Verify that the executable still exists at the launch path. |
+| Delegation cannot start | Select a source with a task and valid project directory. Verify the external helper and SSH destination. Use the saved thread if the live pane lacks an ID. |
+| A job appears stuck | Check the actual console for an unfinished tool or missing completion event. Refresh with **r**. Archiving only changes visibility. |
+| A second dashboard cannot attach | Return to the first dashboard and quit with **q**. Relaunch from a regular shell. |
+| Git or preview is empty | Confirm the directory is a Git checkout and the local session log has a recent answer. Some provider events lack this information. |
+
+## Update or uninstall
+
+Quit the dashboard. In the cloned repository run `git pull --ff-only` and `python3 build.py`. If you installed the executable, repeat the install command and relaunch. To uninstall, remove only the executable you installed and any shell configuration you added for it. Local state remains in the directory described above. End any running agents and remote services separately when finished.
+
+## Verify
+
+```sh
+python3 build.py
+PYTHONPATH=src python3 -m unittest discover -s tests
+python3 tests/snapshots.py
+python3 tests/run.py
+python3 tests/scale.py
+```
+
+Run the tests on macOS with tmux available. The snapshot test accepts a reference executable as an optional argument. The integration suites use temporary homes, private tmux servers and simulated agents, browser, Terminal automation and delegation. They never require a provider login.
+
+
+The scale test creates 360 synthetic provider sessions and 40 linked jobs across five projects. It checks all four provider filters, searches for one reply, opens an existing pane, compares the 32 stand-in process IDs before and after, cycles through all groupings and waits for a new decision to appear automatically.
+
+![Large test fixture with 400 rows](screenshots/scale.png)

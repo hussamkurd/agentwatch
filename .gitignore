@@ -1,0 +1,8 @@
+.scratch/
+graphify-out/
+__pycache__/
+*.py[cod]
+.DS_Store
+dist/
+
+.ruff_cache/
