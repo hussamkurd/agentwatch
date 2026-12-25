@@ -6,10 +6,10 @@ import tempfile
 import time
 from pathlib import Path
 
-from .model import GROUP, Row, clean, ticket
+from .model import DELEGATES, GROUP, Row, clean, ticket
 from .paths import DELEGATE, SSH_DELEGATE, STATE
 
-JOB_ID = re.compile(r"\d{8}-\d{6}-(claude|codex|gemini)-\d+")
+JOB_ID = re.compile(r"\d{8}-\d{6}-(" + "|".join(DELEGATES).lower() + r")-\d+")
 
 
 def mini_jobs(now, cut):
@@ -83,7 +83,10 @@ def mini_wait(job):
         check=False,
     )
     print(result.stdout)
-    if result.returncode:
+    first = result.stdout.partition("\n")[0]
+    if re.fullmatch(r"=== exit: [1-9][0-9]*", first):
+        data["status"] = "Stopped"
+    elif result.returncode:
         data["status"] = "Require input"
         print("Check the connection and reopen this job to retry.")
     else:
@@ -93,6 +96,8 @@ def mini_wait(job):
 
 
 def delegate_form(app, title, source_app=None, source_id=None):
+    if app == "OpenCode" and not SSH_DELEGATE.is_file():
+        raise ValueError("OpenCode requires the delegate-ssh skill with OpenCode support")
     if not (SSH_DELEGATE.is_file() or DELEGATE.is_file()):
         raise ValueError("Install the delegate-ssh skill first")
     print(
@@ -145,7 +150,11 @@ def delegate_form(app, title, source_app=None, source_id=None):
         print("Claude edit mode can run unsandboxed commands on the mini.")
     if input("Send this job to " + app + " on the Mac mini? [y/N] ").lower().strip() != "y":
         return
-    subprocess.run([*command, "check"], check=True)
+    if app == "OpenCode":
+        if subprocess.run([*command, "check", "--agent", "opencode"]).returncode:
+            raise ValueError("Check delegate-ssh support and the OpenCode installation on the host")
+    else:
+        subprocess.run([*command, "check"], check=True)
     folder = STATE.parent / "mini"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".md") as f:
@@ -156,7 +165,8 @@ def delegate_form(app, title, source_app=None, source_id=None):
             .strip()
             .splitlines()[-1]
         )
-    if not JOB_ID.fullmatch(job):
+    match = JOB_ID.fullmatch(job)
+    if not match or match[1] != app.lower():
         raise ValueError("Unexpected job ID")
     data = {
         "app": app,

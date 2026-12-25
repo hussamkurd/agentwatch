@@ -29,7 +29,7 @@ Uppercase letters mean **Shift** plus the letter. For example, **d** marks a rev
 | `d` | Mark a review row reviewed for this revision during this dashboard run |
 | `x` / `X` | Archive one row / its visible section. In hidden view, restore instead |
 | `H` / `u` | Toggle hidden view / undo the last visibility change |
-| `D` / `M` | Delegate this session's task / create a separate remote job |
+| `D` / `M` | Delegate this session's task / create a separate remote job. Press ← from Claude for OpenCode |
 | `R` | Open the remote control flow for Claude or Codex on this Mac |
 | `Esc` | Clear a search. With no search, exit the list |
 | `q` | Quit the dashboard and return to the original shell |

@@ -37,6 +37,8 @@ Press **n** to choose a project and start an agent. Claude is selected first. Pr
 
 Click the sidebar or press **Ctrl+B** then **h** for the full list. Press **q** from the list to return to your shell. Running agents stay in tmux.
 
+With a compatible SSH helper, [delegate to OpenCode](docs/guide.md#delegate-to-opencode) using **D** for the selected task or **M** for a new one.
+
 ## How it handles a busy day
 
 [The load check](tests/scale.py) passed with **400 rows across five projects**. It created 120 sample sessions per provider, 40 linked jobs and 32 live tmux panes backed by stand-in processes. It verified provider counts, search, reply preview, reconnection to the selected pane, process preservation, grouping and automatic refresh.
