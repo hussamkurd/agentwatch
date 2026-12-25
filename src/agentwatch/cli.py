@@ -10,7 +10,7 @@ import uuid
 
 from .dashboard import dashboard
 from .mini import delegate_form, mini_wait
-from .model import AGENTS
+from .model import DELEGATES
 from .picker import picker
 from .sessions import Sessions
 from .terminal import launch, new_command, new_id, open_link, tag_agent, tm
@@ -59,8 +59,8 @@ def main():
     ap.add_argument("--hours", type=int, default=24, help="recent activity window (default 24)")
     ap.add_argument("--private-server", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--open-pane-link", help=argparse.SUPPRESS)
-    ap.add_argument("--delegate-form", choices=AGENTS, help=argparse.SUPPRESS)
-    ap.add_argument("--source-app", choices=AGENTS, help=argparse.SUPPRESS)
+    ap.add_argument("--delegate-form", choices=DELEGATES, help=argparse.SUPPRESS)
+    ap.add_argument("--source-app", choices=DELEGATES, help=argparse.SUPPRESS)
     ap.add_argument("--source-id", help=argparse.SUPPRESS)
     ap.add_argument("--context", default="", help=argparse.SUPPRESS)
     ap.add_argument("--mini-job", help=argparse.SUPPRESS)

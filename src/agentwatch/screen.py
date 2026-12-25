@@ -5,7 +5,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from .model import clean
+from .model import DELEGATES, clean
 from .view import (
     age,
     clip,
@@ -115,7 +115,7 @@ def draw(
     scope = f"/{query}" if query else mode
     alerts = "alerts on" if prefs.alerts else "alerts off"
     counts = "  ".join(
-        f"{sum(r.app == app for r in rows)} {app}" for app in ("Claude", "Codex", "Gemini")
+        f"{sum(r.app == app for r in rows)} {app}" for app in DELEGATES
     )
     header = f"AGENTWATCH   {label}   {scope} · {hours}h   |   {alerts}"
     for extra in ("m actions", "/ search", "G group", "U usage", "? help", counts):

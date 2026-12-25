@@ -120,6 +120,7 @@ def rollup(rows, links):
 
 
 AGENTS = ("Claude", "Codex", "Gemini")
+DELEGATES = (*AGENTS, "OpenCode")
 
 
 GROUP = {

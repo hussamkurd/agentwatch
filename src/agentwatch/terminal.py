@@ -15,7 +15,7 @@ from contextlib import suppress
 from urllib.parse import urlsplit
 
 from .mini import JOB_ID
-from .model import AGENTS, Row, clean
+from .model import AGENTS, DELEGATES, Row, clean
 from .paths import EXECUTABLE, STATE
 
 
@@ -136,9 +136,10 @@ class Panes:
                 app, sid = key[:2]
                 key = tuple(key)
                 if (
-                    app not in AGENTS
+                    app not in DELEGATES
                     or not isinstance(cwd, str)
                     or not isinstance(sid, str)
+                    or (app not in AGENTS and not JOB_ID.fullmatch(sid))
                     or key[2:] not in ((), ("remote",))
                 ):
                     continue

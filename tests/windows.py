@@ -75,18 +75,26 @@ with dashboard():
         press("N")
         assert attach() != before, "N did not request a new Terminal window immediately"
         new_target = shlex.split(attach())[-1][1:] + ":"
-        wait_for(lambda: screen(new_target), "NEW WINDOW")
+        assert "OpenCode" not in wait_for(lambda: screen(new_target), "NEW WINDOW")
         tmux("send-keys", "-t", new_target, *keys, "Enter")
         wait_for(log.read_text, agent + " --session-id")
 
+    assert "OpenCode" not in press("n")
+    press("Escape")
+    independent = press("M", "Left")
+    assert "[OpenCode]" in independent and "Find or path" in independent, independent
+    press("Escape")
     menu = press("D")
+    assert "[Claude]" in menu
     assert (
         "DELEGATE TO MAC MINI" in menu and "Claude" in menu and "Gemini" in menu and "Codex" in menu
     ), menu
     assert "TestGemini" in menu and "Find or path" not in menu
     locked = press("Down", "/tmp", "Tab")
     assert "[Codex]" in locked and "TestGemini" in locked and "/tmp▏" not in locked
-    press("Tab", "Tab")
+    selected = press("Tab", "Tab")
+    assert "[OpenCode]" in selected and sid[:24] in selected and "TestGemini" in selected, selected
+    press("Tab")
     assert not (root / "skill").exists()
     press("Enter")
     target = shlex.split(attach())[-1][1:] + ":"

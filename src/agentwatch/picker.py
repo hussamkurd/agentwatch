@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .gemini import gem_projects
-from .model import AGENTS
+from .model import AGENTS, DELEGATES
 from .paths import CL, CX
 from .view import clip, fit, task
 
@@ -57,7 +57,8 @@ def picker(win, rows, current, kind, *, locked=None):
     choices = [] if locked else projects(rows, current)
     query = ""
     index = 0
-    app = "Claude"
+    agents = DELEGATES if kind == "DELEGATE TO MAC MINI" else AGENTS
+    app = agents[0]
     win.timeout(-1)
     try:
         while True:
@@ -82,7 +83,7 @@ def picker(win, rows, current, kind, *, locked=None):
             draw(0, kind, curses.A_BOLD)
             draw(
                 1,
-                "  ".join(f"[{name}]" if name == app else name for name in AGENTS),
+                "  ".join(f"[{name}]" if name == app else name for name in agents),
                 curses.A_BOLD,
             )
             draw(2, "Tab or ←/→ agent · Esc cancel")
@@ -117,7 +118,7 @@ def picker(win, rows, current, kind, *, locked=None):
                 return None
             if k in ("\t", curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_BTAB):
                 step = -1 if k in (curses.KEY_LEFT, curses.KEY_BTAB) else 1
-                app = AGENTS[(AGENTS.index(app) + step) % len(AGENTS)]
+                app = agents[(agents.index(app) + step) % len(agents)]
             elif k in ("\n", "\r", curses.KEY_ENTER) and matches:
                 return app, matches[index]
             elif locked:

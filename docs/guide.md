@@ -150,13 +150,24 @@ Select a local Claude or Codex session and press **R**. Follow the provider's pa
 
 This optional integration needs a separately installed compatible delegation helper and a trusted SSH host with the chosen agent available. The helper is outside this repository. Local monitoring works without it.
 
-![Handoff from the selected Codex task to Claude with the project locked](screenshots/handoff.png)
+![Handoff from the selected Codex task to OpenCode with the project locked](screenshots/handoff.png)
 
 Press **D** to see the source session, project and task. Tab changes only the remote agent. Enter opens a handoff in that project. Add instructions and enter a single dot on its own line, or enter just the dot to use the displayed task. The remote prompt includes the displayed task and your additions. The source session ID and transcript stay local. The remote result is a separate job linked to that session.
 
 AgentWatch looks for the `delegate-ssh` skill in `~/.agents/skills` or `~/.claude/skills` and falls back to the older `delegate-mac-mini` helper. Use `DELEGATE_HOST` or enter a trusted SSH destination when asked. Check the destination before confirming. New SSH jobs remember it for retries. A project copy is optional and may include secrets. Edit mode returns a patch for manual review. Check the form warnings before allowing access.
 
 For a separate task, press **M** and select the project yourself. For example, use **D** to review the selected checkout fix on a second machine and **M** to investigate an unrelated build failure.
+
+#### Delegate to OpenCode
+
+Install a version of `delegate-ssh` that supports `check --agent opencode` and `start --agent opencode`. The older Mac mini helper cannot run these jobs. On the trusted destination, install OpenCode, configure its default provider and confirm `opencode` is on the SSH session's PATH. The helper checks the executable before transferring files. Provider authentication happens when the job runs.
+
+1. Press **D** on a session or **M** for an independent task. From the default Claude selection, press **←** once for OpenCode. With **M**, choose your project too.
+2. Press **Enter**, add your instructions and finish with a single dot on its own line.
+3. Choose **1** for the prompt alone, **2** to let OpenCode read a copy, or **3** for edits to a copy. The compatible helper disables project configuration and shell access. Tool permissions depend on the trusted host's configuration. Check the files and destination before answering **y**.
+4. Find the job under **All** or **Mini**. Reopen it to collect results or retry a connection failure on the original host. A failed run shows **Stopped**. Review any patch manually.
+
+OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex or Gemini.
 
 ### Local data
 
