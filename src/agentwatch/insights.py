@@ -19,6 +19,7 @@ class Insight(NamedTuple):
     preview: str = ""
     attention: str = ""
     tests: str = ""
+    branches: tuple = ()
 
 
 def _records(path, app, size, limit):
@@ -105,10 +106,17 @@ def inspect_row(row):
 @lru_cache(maxsize=512)
 def _inspect(path, app, size, inode, modified):
     activity = preview = attention = tests = ""
+    branches = {}
     calls = {}
     for event in _records(path, app, size, 256 * 1024):
         try:
             kind = event.get("type")
+            branch = event.get("gitBranch")
+            if app == "Codex" and kind == "session_meta":
+                branch = ((event.get("payload") or {}).get("git") or {}).get("branch")
+            if isinstance(branch, str) and branch:
+                branches.pop(branch, None)
+                branches[branch] = None
             if app == "Codex":
                 payload = event.get("payload") or {}
                 kind = payload.get("type")
@@ -151,6 +159,10 @@ def _inspect(path, app, size, inode, modified):
                 ):
                     label = calls.get(payload.get("call_id")) or _tool(None, payload.get("command"))
                     out = output_text(payload) or ""
+                    for match in re.finditer(r"^Switched to (?:a new )?branch '([^'\n]+)'$", out, re.M):
+                        name = match[1]
+                        branches.pop(name, None)
+                        branches[name] = None
                     handles = list(running_handles(out))
                     if handles:
                         for handle in handles:
@@ -221,7 +233,7 @@ def _inspect(path, app, size, inode, modified):
                             activity = "Running " + label
         except (AttributeError, TypeError, KeyError, ValueError, RecursionError):
             continue
-    return Insight(activity, preview, attention, tests)
+    return Insight(activity, preview, attention, tests, tuple(reversed(branches))[:3])
 
 
 def _today(event, day):
