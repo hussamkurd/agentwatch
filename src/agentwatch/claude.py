@@ -336,6 +336,7 @@ def claude(now, cut):
                 *ticket(name, prompt, cwd, branch),
                 tokens,
                 float(session.get("promptedAt") or 0) / 1000,
+                branches=(branch,) if isinstance(branch, str) and branch else (),
                 transcript=str(files.get(sid, "")),
             )
             row = with_work(row, count)
@@ -371,6 +372,7 @@ def claude(now, cut):
                 False,
                 *ticket(name, prompt, cwd, branch),
                 claude_tokens(path, (st.st_ino, st.st_mtime_ns, st.st_size)),
+                branches=(branch,) if isinstance(branch, str) and branch else (),
                 transcript=str(path),
             )
             yield with_work(row, max(jobs.get(sid, 0), claude_work(path, False)))

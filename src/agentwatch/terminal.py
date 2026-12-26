@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from .mini import JOB_ID
 from .model import AGENTS, DELEGATES, Row, clean
 from .paths import EXECUTABLE, STATE
+from .view import clip, short_title
 
 
 def _binary(app):
@@ -104,6 +105,9 @@ def new_id(app, sid):
 
 class Panes:
     def __init__(self):
+        self.contexts = {}
+        self.visible = set()
+        self.expanded = None
         self.opened = {}
         self.windows = {}
         self.home = os.environ.get("TMUX_PANE")
@@ -122,16 +126,16 @@ class Panes:
                 "-f",
                 "#{@aw_agent}",
                 "-F",
-                "#{pane_id} #{session_name} #{@aw_agent}",
+                "#{pane_id} #{session_name} #{window_active} #{@aw_agent}",
             )
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return rows
-        opened, windows = {}, {}
+        opened, windows, visible = {}, {}, set()
         known = {row.identity for row in rows}
         result = list(rows)
         for record in records.splitlines():
             try:
-                pane, name, tag = record.split(" ", 2)
+                pane, name, active, tag = record.split(" ", 3)
                 key, cwd, started = json.loads(tag)
                 app, sid = key[:2]
                 key = tuple(key)
@@ -145,6 +149,8 @@ class Panes:
                     continue
                 started = float(started)
                 opened[key] = pane
+                if active == "1":
+                    visible.add(pane)
             except (TypeError, ValueError):
                 continue
             if re.fullmatch(r"aw-[0-9a-f]{14}", name):
@@ -163,9 +169,41 @@ class Panes:
                         mini=bool(JOB_ID.fullmatch(sid)),
                     )
                 )
+        self.visible = visible
         self.opened = opened
         self.windows = windows
         return result
+
+    def update_context(self, rows, insights, git):
+        if not private_tmux():
+            return
+        by_id = {row.identity: row for row in rows}
+        current = {}
+        for key, pane in self.opened.items():
+            if pane not in self.visible or key[:2] not in by_id:
+                continue
+            row = by_id[key[:2]]
+            info = insights[row.identity]
+            summary = "Task · " + short_title(row)
+            if info.preview:
+                summary = "Last reply · " + info.preview
+            if info.activity and row.status == "Working":
+                summary = "Now · " + info.activity
+            title = (row.key or row.app) + " · " + git.context(row)
+            context = tuple(clip(clean(s), 300).replace("#[", "＃[") for s in (title, summary))
+            if self.contexts.get(pane) != context:
+                try:
+                    tm("set-option", "-p", "-t", pane, "@aw_branch", context[0],
+                       ";", "set-option", "-p", "-t", pane, "@aw_work", context[1])
+                except (ValueError, OSError, subprocess.TimeoutExpired):
+                    continue
+            current[pane] = context
+        self.contexts = current
+        expanded = any(pane not in self.windows for pane in self.visible)
+        if self.expanded != expanded and self.home:
+            with suppress(ValueError, OSError, subprocess.TimeoutExpired):
+                tm("set-option", "-t", self.home, "status", "3" if expanded else "1")
+                self.expanded = expanded
 
     def _key(self, row, active, remote=False, prefer_remote=True):
         key = (row.app, row.sid)
@@ -480,6 +518,9 @@ def launch(hours, private_server, dashboard):
     private_server = private_server and private_tmux()
     if private_server:
         mouse_setup()
+        tm("set-option", "-g", "status", "3")
+        tm("set-option", "-g", "status-format[1]", "#[bg=colour24,fg=white,bold] #{P:#{@aw_branch}}")
+        tm("set-option", "-g", "status-format[2]", "#[bg=colour235,fg=white] #{P:#{@aw_work}}")
         # A persistent server otherwise reuses the first launcher's configuration.
         settings = "AGENTWATCH_USD_PER_MILLION AGENTWATCH_JIRA_URL DELEGATE_HOST DELEGATE_USER DELEGATE_SSH_KEY CODEX_HOME CLAUDE_CONFIG_DIR XDG_STATE_HOME PATH"
         if "AGENTWATCH_USD_PER_MILLION" not in tm("show-options", "-gv", "update-environment"):

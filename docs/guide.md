@@ -38,6 +38,14 @@ The screenshots use fictional local sessions. To follow along, substitute a tick
 
 ![Dashboard showing a decision, active checks and ready replies](screenshots/dashboard.png)
 
+### Agent context
+
+On a wide dashboard, **@branch** appears beside the ticket when the conversation records a branch. The selected row shows recent session branches and the current checkout. Press **v** for file details and **Space** for the full available reply.
+
+Open an agent with **Enter** or **o**. In the private AgentWatch terminal, two read-only lines follow the open agent even if you highlight another ticket. The first shows the ticket or provider, recorded branches and the checkout. The second shows current activity, an excerpt of the last assistant reply, or the task title. The dashboard refreshes the strip while it runs. Existing user-managed tmux sessions keep their own status bar.
+
+**Session** lists up to three recent branches found in provider metadata or recorded Codex branch switches. **Checkout** covers shared files, including untracked names. Its line totals compare tracked text with HEAD. For each locally available session branch, **v** also compares committed changes from its common ancestor with the cached origin default branch, falling back to local main or master. It lists up to 20 committed paths per branch. A clean checkout can still have branch commits. Other people or agents may have changed the same files. AgentWatch never fetches a branch or attributes shared edits to one author.
+
 ### Need Attention
 
 Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.

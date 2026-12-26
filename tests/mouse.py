@@ -92,7 +92,7 @@ try:
     private("send-keys", "-t", name + ":", "Escape")
     assert not (root / "skill").exists()
     private("select-pane", "-t", agent)
-    for x, y in [(6, 3), (25, 3), (8, 1), (5, 16), (8, 26)]:
+    for x, y in [(6, 3), (25, 3), (8, 1), (5, 16), (8, 25)]:
         click(x, y)
         assert private("list-panes", "-F", "#{pane_id} #{pane_width} #{pane_active}") == "%0 130 1"
         assert len(log.read_text().splitlines()) == 3

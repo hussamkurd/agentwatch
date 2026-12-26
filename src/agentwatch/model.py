@@ -22,6 +22,7 @@ class Row(NamedTuple):
     work: str = ""
     transcript: str = ""
     parent: Optional[tuple] = None
+    branches: tuple = ()
 
     @property
     def identity(self):

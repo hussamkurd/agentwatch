@@ -162,7 +162,7 @@ def draw(
             h - 5,
             f"{state} · {r.app} · {r.status} · {detail} · {token_label(r.tokens, True)}{touched}",
         )
-        put(h - 4, f"{checks} · {git.summary(r.cwd)} · {r.cwd}")
+        put(h - 4, f"{git.context(r)} · {checks} · {r.cwd}")
     else:
         put(
             3,
@@ -194,7 +194,8 @@ def draw(
         if view:
             put(h - 6, fit(alias or short_title(r), w - 1), curses.A_BOLD)
             put(h - 5, fit(reason or r.work or activity or Path(r.cwd).name, w - 1))
-            put(h - 4, fit(f"{token_label(r.tokens, True)} · {r.app} {r.status} {r.key}", w - 1))
+            detail = "@" + r.branches[0] if r.branches else f"{token_label(r.tokens, True)} · {r.app} {r.status} {r.key}"
+            put(h - 4, fit(detail, w - 1))
         put(
             h - 2,
             fit(

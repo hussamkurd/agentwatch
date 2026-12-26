@@ -22,10 +22,10 @@ class CheckoutTests(unittest.TestCase):
         self.info = GitInfo()
         self.addCleanup(self.info.close)
 
-    def lines(self, path):
+    def lines(self, path, branches=()):
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
-            lines = self.info.lines(path)
+            lines = self.info.lines(path, branches)
             if lines[0] != "Checking Git…":
                 return lines
             time.sleep(0.02)
@@ -57,6 +57,38 @@ class CheckoutTests(unittest.TestCase):
         self.assertFalse((self.root / "unexpected").exists())
         (self.root / "item").unlink()
         self.assertEqual(self.info.summary(str(self.root)), lines[0])
+
+    def test_session_branch_is_independent_of_shared_checkout(self):
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+        git("init", "-b", "main")
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "Test")
+        git("commit", "--allow-empty", "-m", "base")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        git("switch", "-c", "feature/one")
+        (self.root / "receipt.py").write_text("one\n")
+        git("add", ".")
+        git("commit", "-m", "Add receipt")
+        git("switch", "--orphan", "unrelated")
+        git("commit", "--allow-empty", "-m", "unrelated")
+        git("switch", "main")
+        (self.root / "invoice.py").write_text("two\n")
+        git("add", ".")
+        git("commit", "-m", "Add invoice")
+        cwd = str(self.root)
+        lines = self.lines(cwd, ("unrelated", "feature/one"))
+        self.assertEqual(lines[0], "main · 0 files · +0 -0")
+        self.assertIn("Branch unrelated · comparison unavailable", lines)
+        self.assertIn("Branch feature/one vs origin/main · 1 file +1 -0", lines)
+        self.assertIn("Committed paths · receipt.py", lines)
+        other = self.lines(cwd, ("main", "other"))
+        self.assertIn("Branch main vs origin/main · 1 file +1 -0", other)
+        self.assertIn("Committed paths · invoice.py", other)
+        self.assertIn("Branch other · comparison unavailable", other)
+        self.assertNotIn("receipt.py", str(other))
 
     def test_missing_and_slow_repositories(self):
         self.assertEqual(self.lines(str(self.root / "missing")), ["Git unavailable"])
