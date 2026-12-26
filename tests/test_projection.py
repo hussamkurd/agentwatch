@@ -10,7 +10,19 @@ from unittest.mock import patch
 from agentwatch import mini, state
 from agentwatch.model import Row
 from agentwatch.projection import project
-from agentwatch.view import task
+from agentwatch.view import reply_lines, task
+
+
+class FooterTest(unittest.TestCase):
+    def test_reply_wraps_and_keeps_table_values(self):
+        text = "Last reply · **Done**\n| Site | Up |\n|---|---|\n| East | 34 |"
+        self.assertEqual(reply_lines(text, 20), ["Last reply · Done", "Site · Up East · 34"])
+        self.assertEqual(reply_lines("短" * 30, 12), ["短" * 6, "短" * 6, "短" * 5 + "…"])
+
+
+    def test_closing_question_would_be_cut_in_half(self):
+        text = "First sentence. Second sentence. More results.\nShould I save it?"
+        self.assertEqual(reply_lines(text, 20)[-1], "… Should I save it?")
 
 
 class ProjectionTest(unittest.TestCase):

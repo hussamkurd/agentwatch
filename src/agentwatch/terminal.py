@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from .mini import JOB_ID
 from .model import AGENTS, DELEGATES, Row, clean
 from .paths import EXECUTABLE, STATE
-from .view import clip, short_title
+from .view import clip, reply_lines, short_title
 
 
 def _binary(app):
@@ -106,8 +106,8 @@ def new_id(app, sid):
 class Panes:
     def __init__(self):
         self.contexts = {}
-        self.visible = set()
-        self.expanded = None
+        self.visible = {}
+        self.status_height = None
         self.opened = {}
         self.windows = {}
         self.home = os.environ.get("TMUX_PANE")
@@ -126,16 +126,16 @@ class Panes:
                 "-f",
                 "#{@aw_agent}",
                 "-F",
-                "#{pane_id} #{session_name} #{window_active} #{@aw_agent}",
+                "#{pane_id} #{session_name} #{window_active} #{window_width} #{@aw_agent}",
             )
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return rows
-        opened, windows, visible = {}, {}, set()
+        opened, windows, visible = {}, {}, {}
         known = {row.identity for row in rows}
         result = list(rows)
         for record in records.splitlines():
             try:
-                pane, name, active, tag = record.split(" ", 3)
+                pane, name, active, width, tag = record.split(" ", 4)
                 key, cwd, started = json.loads(tag)
                 app, sid = key[:2]
                 key = tuple(key)
@@ -150,7 +150,7 @@ class Panes:
                 started = float(started)
                 opened[key] = pane
                 if active == "1":
-                    visible.add(pane)
+                    visible[pane] = max(12, int(width) - 2)
             except (TypeError, ValueError):
                 continue
             if re.fullmatch(r"aw-[0-9a-f]{14}", name):
@@ -179,6 +179,7 @@ class Panes:
             return
         by_id = {row.identity: row for row in rows}
         current = {}
+        height = 1
         for key, pane in self.opened.items():
             if pane not in self.visible or key[:2] not in by_id:
                 continue
@@ -188,22 +189,31 @@ class Panes:
             if info.preview:
                 summary = "Last reply · " + info.preview
             if info.activity and row.status == "Working":
-                summary = "Now · " + info.activity
+                summary = "Now · " + info.activity + (" · " + summary if info.preview else "")
             title = (row.key or row.app) + " · " + git.context(row)
-            context = tuple(clip(clean(s), 300).replace("#[", "＃[") for s in (title, summary))
-            if self.contexts.get(pane) != context:
+            lines = reply_lines(summary, self.visible[pane])
+            context = tuple(clean(s).replace("#[", "＃[") for s in [clip(title, 512), *lines])
+            count = len(context) + 1
+            if pane not in self.windows:
+                height = count
+            state = (pane in self.windows, context)
+            if self.contexts.get(pane) != state:
+                args = []
+                for index, name in enumerate(("@aw_branch", "@aw_work", "@aw_more", "@aw_last")):
+                    value = context[index] if index < len(context) else ""
+                    args.extend(["set-option", "-p", "-t", pane, name, value, ";"])
+                if pane in self.windows:
+                    args.extend(["set-option", "-t", pane, "status", str(count), ";"])
                 try:
-                    tm("set-option", "-p", "-t", pane, "@aw_branch", context[0],
-                       ";", "set-option", "-p", "-t", pane, "@aw_work", context[1])
+                    tm(*args[:-1])
                 except (ValueError, OSError, subprocess.TimeoutExpired):
                     continue
-            current[pane] = context
+            current[pane] = state
         self.contexts = current
-        expanded = any(pane not in self.windows for pane in self.visible)
-        if self.expanded != expanded and self.home:
+        if self.status_height != height and self.home:
             with suppress(ValueError, OSError, subprocess.TimeoutExpired):
-                tm("set-option", "-t", self.home, "status", "3" if expanded else "1")
-                self.expanded = expanded
+                tm("set-option", "-t", self.home, "status", str(height))
+                self.status_height = height
 
     def _key(self, row, active, remote=False, prefer_remote=True):
         key = (row.app, row.sid)
@@ -520,7 +530,9 @@ def launch(hours, private_server, dashboard):
         mouse_setup()
         tm("set-option", "-g", "status", "3")
         tm("set-option", "-g", "status-format[1]", "#[bg=colour24,fg=white,bold] #{P:#{@aw_branch}}")
-        tm("set-option", "-g", "status-format[2]", "#[bg=colour235,fg=white] #{P:#{@aw_work}}")
+        for index, name in enumerate(("@aw_work", "@aw_more", "@aw_last"), 2):
+            tm("set-option", "-g", f"status-format[{index}]",
+               "#[bg=colour235,fg=white] #{P:#{" + name + "}}")
         # A persistent server otherwise reuses the first launcher's configuration.
         settings = "AGENTWATCH_USD_PER_MILLION AGENTWATCH_JIRA_URL DELEGATE_HOST DELEGATE_USER DELEGATE_SSH_KEY CODEX_HOME CLAUDE_CONFIG_DIR XDG_STATE_HOME PATH"
         if "AGENTWATCH_USD_PER_MILLION" not in tm("show-options", "-gv", "update-environment"):

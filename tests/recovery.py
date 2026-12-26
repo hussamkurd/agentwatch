@@ -94,6 +94,18 @@ try:
         wait_for(read, b"Updated taxes")
         wait_for(read, b"feature/two")
         assert private("display-message", "-p", "#{pane_id}") == side
+        append(transcript, type="assistant", message={"content": (
+            "Restored **904 of 916** connections. " + "Verified pool health. " * 20
+            + "\n| Pool | Count |\n|---|---|\n| East | 61 |\nRestore the remaining files?"
+        )})
+        wait_for(read, b"Restore the remaining files?")
+        assert private("show-options", "-v", "status") == "5"
+        assert "Restored 904 of 916" in private("display-message", "-p", "#{E:status-format[2]}")
+        assert "Verified pool" in private("display-message", "-p", "#{E:status-format[3]}")
+        assert private("display-message", "-p", "#{pane_id}") == side
+        append(transcript, type="assistant", message={"content": "Updated taxes again"})
+        wait_for(read, b"Updated taxes again")
+        assert private("show-options", "-v", "status") == "3"
         private("select-pane", "-t", first)
         private("send-keys", "-t", first, "g", "o")
         original = sorted(wait_for(panes, gemini).splitlines())

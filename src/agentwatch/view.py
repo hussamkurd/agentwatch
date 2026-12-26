@@ -16,6 +16,38 @@ def clip(s, width):
     return out
 
 
+def reply_lines(text, width):
+    paragraphs = []
+    for line in text.splitlines():
+        line = clean(line)
+        if not line or re.fullmatch(r"[| :\-]+", line):
+            continue
+        line = re.sub(r"^#{1,6} +", "", line)
+        line = re.sub(r"\*\*(.+?)\*\*|`([^`]+)`", lambda m: m[1] or m[2], line)
+        if line.startswith("|") and line.endswith("|"):
+            line = " · ".join(cell.strip() for cell in line[1:-1].split("|"))
+        paragraphs.append(line)
+
+    remaining = " ".join(paragraphs)
+    lines = []
+    while remaining and len(lines) < 2:
+        part = clip(remaining, width)
+        if len(part) < len(remaining) and not remaining[len(part)].isspace():
+            head, _, _ = part.rpartition(" ")
+            part = head or part
+        lines.append(part)
+        remaining = remaining[len(part):].lstrip()
+    if remaining:
+        question = paragraphs[-1]
+        if clip(remaining, width) != remaining:
+            if question.endswith("?") and remaining.endswith(question):
+                remaining = "… " + question
+            if clip(remaining, width) != remaining:
+                remaining = clip(remaining, width - 1).rstrip() + "…"
+        lines.append(remaining)
+    return lines
+
+
 def age(seconds):
     for unit, size in [("d", 86400), ("h", 3600), ("m", 60), ("s", 1)]:
         if seconds >= size:
