@@ -12,7 +12,7 @@ from .gitinfo import GitInfo
 from .insights import inspect_row, usage_lines
 from .model import GROUPS
 from .picker import picker
-from .projection import MODES, project
+from .projection import ATTENTION, MODES, project
 from .screen import configure, draw
 from .sessions import Sessions, scan
 from .state import (
@@ -28,8 +28,9 @@ from .terminal import Panes, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
-FILTERS = ["All", "Codex", "Claude", "Gemini", "Mini", *GROUPS]
+FILTERS = ["All", "Codex", "Claude", "Gemini", "Mini", ATTENTION, *GROUPS]
 FILTER_KEYS = {ord(k): v for k, v in zip("aclg", FILTERS)}
+FILTER_KEYS[ord("t")] = ATTENTION
 NEW_KEYS = {
     ord("n"): "NEW SIDE",
     ord("N"): "NEW WINDOW",
@@ -55,6 +56,8 @@ class Dashboard:
         self.filter_by("All")
 
     def filter_by(self, name):
+        self.auto = False
+        self.following = None
         self.filter = name
         self.selected = None
         self.pos = self.start = 0
@@ -110,6 +113,7 @@ class Dashboard:
             "Hidden" if self.hidden else self.filter,
             self.hidden,
             self.notice,
+            auto=self.auto,
             projection=self.projection,
             prefs=self.prefs,
             insights=self.insights,
@@ -119,7 +123,23 @@ class Dashboard:
             git=self.git,
         )
 
+    def advance(self):
+        if not self.auto or not self.sessions.history_loaded:
+            return
+        if self.following is not None:
+            if any(r.identity == self.following for r in self.view):
+                return
+            provider = self.following[0].lower() + " unavailable"
+            if any(error.startswith(provider) for error in self.sessions.errors):
+                return
+            self.following = None
+            self.selected = None
+            self.pos = 0
+        if self.view and self.panes.dashboard_active():
+            self.activate(10, self.view[self.pos])
+
     def search(self, win):
+        self.auto = False
         original = self.query, self.selected, self.pos, self.start
 
         def update(text):
@@ -181,7 +201,7 @@ class Dashboard:
         if undo:
             self.history.pop()
             self.hidden = hide
-            self.filter = "All"
+            self.filter_by("All")
             self.query = ""
             self.selected = keys[0]
         else:
@@ -217,6 +237,7 @@ class Dashboard:
     def activate(self, key, row):
         if key in ENTER:
             self.panes.show(row)
+            self.following = row.identity
         elif key == ord("R"):
             self.panes.remote(row)
         elif key == ord("o"):
@@ -267,6 +288,9 @@ class Dashboard:
             self.query = ""
         elif key == ord("G"):
             self.mode = MODES[(MODES.index(self.mode) + 1) % len(MODES)]
+        elif key == ord("T") and self.filter == ATTENTION and not self.hidden:
+            self.auto = not self.auto
+            self.following = None
         elif key == ord("A"):
             enabled = not self.prefs.alerts
             set_alerts(enabled)
@@ -298,8 +322,11 @@ class Dashboard:
             set_pin(row.identity, row.identity not in self.prefs.pins)
             self.refresh_at = 0
         elif key == 9:
-            self.filter_by(FILTERS[(FILTERS.index(self.filter) + 1) % len(FILTERS)])
+            filters = FILTERS if not self.hidden else [f for f in FILTERS if f != ATTENTION]
+            self.filter_by(filters[(filters.index(self.filter) + 1) % len(filters)])
         elif key in FILTER_KEYS:
+            if FILTER_KEYS[key] == ATTENTION:
+                self.hidden = False
             self.filter_by(FILTER_KEYS[key])
         elif key == ord("H"):
             self.hidden = not self.hidden
@@ -337,10 +364,11 @@ def dashboard(win, hours):
             key = win.getch()
             if key == ord("q") or (key == 27 and not app.query):
                 return
-            if key == -1:
-                continue
             try:
-                app.handle(win, key)
+                if key == -1:
+                    app.advance()
+                else:
+                    app.handle(win, key)
             except (
                 OSError,
                 ValueError,
@@ -348,6 +376,7 @@ def dashboard(win, hours):
                 subprocess.TimeoutExpired,
                 sqlite3.Error,
             ) as exc:
+                app.auto = False
                 app.notice = str(exc)
     finally:
         app.git.close()

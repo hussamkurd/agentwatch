@@ -177,6 +177,11 @@ class Panes:
             return remote_key
         return key
 
+    def dashboard_active(self):
+        if not self.home:
+            raise ValueError("Restart agentwatch in tmux to split")
+        return tm("display-message", "-p", "-t", self.home, "#{window_active} #{pane_active}") == "1 1"
+
     def hide_side(self):
         if not self.home or not self.opened:
             return False

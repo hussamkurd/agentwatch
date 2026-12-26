@@ -8,6 +8,7 @@ from .model import GROUP, GROUPS, with_work
 from .state import Preferences
 from .view import last_touch, visible_rows
 
+ATTENTION = "Need Attention"
 MODES = ("Status", "Project", "Ticket", "Agent")
 
 
@@ -95,6 +96,9 @@ def project(
     )
     if selected_filter == "NEEDS DECISION":
         matching = [r for r in visible if r.identity in reasons]
+    if selected_filter == ATTENTION:
+        matching = [r for r in visible if r.identity in reasons or r.status == "Review"]
+        parents = {}
     query = query.strip().casefold()
     if query:
         matching = [

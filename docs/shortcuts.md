@@ -13,7 +13,9 @@ Uppercase letters mean **Shift** plus the letter. For example, **d** marks a rev
 | `Page Up` / `Page Down` | Move one page |
 | `/` | Search title, local name, project or ticket. Type the query, then press Enter |
 | `/` → `Ctrl+U` → `Enter` | Clear the search |
-| `Tab` | Cycle provider filters |
+| `Tab` | Cycle filters, including Need Attention |
+| `t` | Show decisions and unread replies in [Need Attention](guide.md#need-attention) |
+| `T` | Toggle Auto in Need Attention. Return to the list after handling a request to advance |
 | `a` / `c` / `l` / `g` | All / Codex / Claude (lowercase L) / Gemini |
 | `G` | Cycle status → project → ticket → agent |
 | `r` | Refresh immediately |

@@ -38,6 +38,16 @@ The screenshots use fictional local sessions. To follow along, substitute a tick
 
 ![Dashboard showing a decision, active checks and ready replies](screenshots/dashboard.png)
 
+### Need Attention
+
+Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.
+
+**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the side pane. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
+
+Auto waits when the queue is empty. It never types or approves a request. Switch it off with **T** to choose manually. Searching, leaving the tab or a failed open also turns it off.
+
+### Example
+
 **1. Decide what needs attention.** In this example, the refund question can block another task. Highlight `PAY-42` and press **Space** to read it. Close the preview with **Esc**. Press **Enter** to answer in the session. Leave `API-87` running while its check finishes. The indented verification job under `CAT-13` is still working too.
 
 **2. Narrow the list.** Press **c** to see Codex only. In this example the checkout fix has a completed turn and the other three sessions are quiet. Quiet means there is no clear current activity signal. Treat it as a reason to check the session if its state matters.
