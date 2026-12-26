@@ -64,10 +64,10 @@ def _checkout(cwd, branches=()):
         default = ""
         for line in refs.splitlines():
             ref, sha, target = line.split("\t")
-            if ref == "refs/remotes/origin/HEAD":
-                default = target.removeprefix("refs/remotes/origin/")
+            if ref == "refs/remotes/origin/HEAD" and target:
+                default = target.removeprefix("refs/remotes/")
                 base = sha
-            else:
+            elif ref.startswith("refs/heads/"):
                 heads[ref.removeprefix("refs/heads/")] = sha
         if not default:
             default = next((b for b in ("main", "master") if b in heads), "")
@@ -77,11 +77,15 @@ def _checkout(cwd, branches=()):
             if name not in heads or not base:
                 yield label + " · comparison unavailable"
                 continue
-            if name == default:
+            if name == default and heads[name] == base:
                 yield label + " · default branch"
                 continue
             span = base + "..." + heads[name]
-            paths, added, removed = delta(span)
+            try:
+                paths, added, removed = delta(span)
+            except subprocess.CalledProcessError:
+                yield label + " · comparison unavailable"
+                continue
             count = "1 file" if len(paths) == 1 else f"{len(paths)} files"
             stat = f"{count} +{added} -{removed}" if paths else "no unique changes"
             yield f"{label} vs {clean(default)} · {stat}"
