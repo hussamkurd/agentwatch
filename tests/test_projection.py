@@ -64,6 +64,24 @@ class ProjectionTest(unittest.TestCase):
             set(result.reasons.values()), {"Input needed", "Command failed", "Blocked"}
         )
 
+    def test_attention_queue(self):
+        child = self.job._replace(status="Require input")
+        reply = self.other._replace(status="Review")
+        rows = [self.parent, child, reply, self.other._replace(sid="9")]
+        queue = project(rows, set(), {}, selected_filter="Need Attention")
+        self.assertEqual(queue.view, [child, reply, self.parent])
+        filtered = project(
+            rows, {child.identity}, {}, selected_filter="Need Attention",
+            reviewed={reply.revision}, query="stock", mode="Project",
+        )
+        self.assertEqual(filtered.view, [self.parent])
+        newer = reply._replace(stamp=99)
+        updated = project(
+            [self.parent, newer], set(), {}, selected_filter="Need Attention",
+            reviewed={self.parent.revision, reply.revision},
+        )
+        self.assertEqual(updated.view, [newer])
+
     def test_linked_jobs_and_hidden_rollup(self):
         rows = [self.job, self.other, self.parent]
         result = project(rows, set(), {})

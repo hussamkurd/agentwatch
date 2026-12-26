@@ -15,6 +15,7 @@ for name in ("codex", "claude"):
     stub(
         name,
         r"""printf "%s %s %s\n" "$1" "$2" "$PWD" >> "$HOME/log"
+echo "$2"
 read answer""",
     )
 for kind, sid, status in [("interactive", interactive, "waiting"), ("bg", background, "idle")]:
@@ -69,6 +70,38 @@ with dashboard():
     action, sid, cwd = log[4].split(" ", 2)
     assert (action, cwd) == ("--session-id", str(other)), log
     uuid.UUID(sid)
+
+    def active_agent():
+        return tmux("capture-pane", "-p")
+
+    press("b", "g", "Tab", "Tab")
+    assert "Need Attention (1) · T Auto off" in screen(), screen()
+    assert "Auto on" in press("T")
+    wait_for(active_agent, interactive)
+    assert "Auto on" in press("b")
+    assert len(tmux("list-panes").splitlines()) == 1
+    press("Enter")
+    with sqlite3.connect(root / "state_5.sqlite") as db:
+        db.execute("create table thread_read_receipts(thread_id,first_unread_turn)")
+        db.execute("insert into thread_read_receipts values(?,1)", (codex,))
+    session = root / "sessions/interactive.json"
+    session.write_text(session.read_text().replace("waiting", "busy"))
+    wait_for(screen, "READY FOR REVIEW")
+    time.sleep(0.8)
+    assert interactive in active_agent()
+    press("b")
+    wait_for(active_agent, codex)
+    assert "Auto off" in press("b", "T")
+    assert "Nothing needs attention" in press("d")
+    assert "Auto off" in press("T", "a", "t")
+    missing = root / "sessions/missing.json"
+    append(missing, pid=os.getpid(), sessionId=str(uuid.uuid4()), kind="interactive",
+           status="waiting", cwd=str(root / "gone"), name="missing")
+    press("r", "T")
+    assert "Auto off" in wait_for(screen, "Folder unavailable")
+    missing.unlink()
+    session.write_text(session.read_text().replace("busy", "waiting"))
+    press("r")
 
     for name in ("codex", "claude"):
         stub(

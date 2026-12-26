@@ -149,6 +149,7 @@ def help_screen(win):
         [
             "Find and organize",
             "/ search · Ctrl+U clear · G group by status, project, ticket or agent",
+            "t Need Attention · T toggle Auto in that tab",
             "Tab filter · a all · c Codex · l Claude · g Gemini",
             "e rename · p pin · d reviewed · x archive · X section · H hidden · u undo",
             "",

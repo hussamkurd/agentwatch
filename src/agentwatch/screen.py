@@ -6,6 +6,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from .model import DELEGATES, clean
+from .projection import ATTENTION
 from .view import (
     age,
     clip,
@@ -46,6 +47,7 @@ def draw(
     show_hidden,
     notice,
     *,
+    auto=False,
     projection,
     prefs,
     insights,
@@ -112,13 +114,16 @@ def draw(
     if start and visible and not (visible[0][1] & curses.A_BOLD):
         visible[0] = next(item for item in reversed(lines[:start]) if item[1] & curses.A_BOLD)
     label = f"{label_mode} ({len(view)})"
+    toggle = "T Auto " + ("on" if auto else "off")
+    if label_mode == ATTENTION:
+        label += " · " + toggle
     scope = f"/{query}" if query else mode
     alerts = "alerts on" if prefs.alerts else "alerts off"
     counts = "  ".join(
         f"{sum(r.app == app for r in rows)} {app}" for app in DELEGATES
     )
     header = f"AGENTWATCH   {label}   {scope} · {hours}h   |   {alerts}"
-    for extra in ("m actions", "/ search", "G group", "U usage", "? help", counts):
+    for extra in ("t attention", "m actions", "/ search", "G group", "U usage", "? help", counts):
         if len(header) + len(extra) + 3 >= w:
             break
         header += "   " + extra
@@ -164,6 +169,7 @@ def draw(
             "No matches · / search"
             if query
             else (
+                "Nothing needs attention" if label_mode == ATTENTION else
                 "No hidden sessions · H back" if show_hidden else "No sessions · H hidden · n new"
             ),
         )
@@ -181,7 +187,10 @@ def draw(
         else "x restore  X restore section  H back  u undo  q quit",
     )
     if w < 54:
-        put(0, fit(f"AW · {label}  {scope}", w - 1), curses.A_BOLD)
+        compact = f"AW · {label}  {scope}"
+        if label_mode == ATTENTION:
+            compact = f"{toggle} · Attention {len(view)}"
+        put(0, fit(compact, w - 1), curses.A_BOLD)
         if view:
             put(h - 6, fit(alias or short_title(r), w - 1), curses.A_BOLD)
             put(h - 5, fit(reason or r.work or activity or Path(r.cwd).name, w - 1))
