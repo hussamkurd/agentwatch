@@ -2,63 +2,130 @@
 
 [User guide](guide.md) · [Overview](../README.md)
 
-Uppercase letters mean **Shift** plus the letter. For example, **d** marks a review and **D** starts a handoff. Plain keys below assume focus is in the list. If the cursor is in an agent prompt, use the [side console shortcuts](#side-console) first.
+**Start here.** Press `?` for help or `m` for actions in the dashboard. Each launch starts in one window. Press `Shift+W` to change the layout.
 
-## List
+## Index
+
+[1. Platform and keyboard](#1-platform-and-keyboard) · [2. Windows and displays](#2-windows-and-displays) · [3. Navigation and search](#3-navigation-and-search) · [4. Filters and attention](#4-filters-and-attention) · [5. Inspect and organize](#5-inspect-and-organize) · [6. Inside an agent](#6-inside-an-agent) · [7. Menus and forms](#7-menus-and-forms) · [8. Delegation and remote control](#8-delegation-and-remote-control) · [9. Mouse and command line](#9-mouse-and-command-line)
+
+## 1. Platform and keyboard
+
+AgentWatch currently targets **macOS**. The computer running AgentWatch determines which integrations are available. A Windows or Linux keyboard connected to a Mac can send the same shortcuts. When using a remote terminal, the window opens on the host running AgentWatch.
+
+| Keyboard or host | How to send keys | Availability |
+| --- | --- | --- |
+| macOS | Use Control (⌃), Shift (⇧) and Return (↩). Use Control for the tmux prefix, not Command (⌘). | Tested host. Terminal automation may require permission. |
+| Windows | Use Ctrl, Shift and Enter. Send the actual character shown for punctuation. | Native PowerShell and Command Prompt are unsupported. WSL has no verified support in this release. |
+| Linux | Use Ctrl, Shift and Enter. The terminal must forward the keys. | Linux is unverified. The macOS Terminal, display picker, notifications and system link opener require macOS. |
+
+| Task | Mac keyboard | Windows keyboard | Linux keyboard |
+| --- | --- | --- | --- |
+| Confirm selection | `Return` | `Enter` | `Enter` |
+| Change layout | `⇧ W` | `Shift+W` | `Shift+W` |
+| Choose a display once | `⇧ O` | `Shift+O` | `Shift+O` |
+| Return from the side pane | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
+| Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
+| Move one page | `Page Up` / `Page Down` or `Fn+↑` / `Fn+↓` | `Page Up` / `Page Down` | `Page Up` / `Page Down` |
+| Erase a character | `Delete ⌫` | `Backspace` | `Backspace` |
+
+These columns describe what to press on each keyboard when controlling a supported host. Use an English input layout for letter shortcuts. Hold keys joined by **+** together. Release them before the next step marked **then**. Capital letters in the dashboard mean **Shift** plus the letter. For example, `d` marks a reply reviewed and `Shift+D` delegates work. If the terminal intercepts page keys, use `j` and `k`.
+
+## 2. Windows and displays
+
+Use these keys with focus in the list. Two windows can share one physical screen. For different content on separate displays, use extended displays.
 
 | Key | Action |
 | --- | --- |
-| `?` / `m` | Show help / open actions for the highlighted session |
-| `↑` `↓` or `k` `j` | Move up or down |
-| `Page Up` / `Page Down` | Move one page |
-| `/` | Search title, local name, project or ticket. Type the query, then press Enter |
-| `/` → `Ctrl+U` → `Enter` | Clear the search |
-| `Tab` | Cycle filters, including Need Attention |
-| `t` | Show decisions and unread replies in [Need Attention](guide.md#need-attention) |
-| `T` | Toggle Auto in Need Attention. Return to the list after handling a request to advance |
-| `a` / `c` / `l` / `g` | All / Codex / Claude (lowercase L) / Gemini |
-| `G` | Cycle status → project → ticket → agent |
-| `r` | Refresh immediately |
-| `Enter` / `o` | Open the highlighted session beside the list / in a standalone Terminal window |
-| `O` (Shift+O) | Choose a connected display for the agent and keep monitoring here |
-| `n` / `N` | Start a new agent beside the list / in a new Terminal window |
-| `b` | Hide the side console when the list has focus |
-| `Space` | Preview the latest recorded answer |
-| `v` | View [session branch comparisons](guide.md#agent-context). Inspect the checkout and recorded test evidence |
-| `J` | Open the unique ticket on your configured Jira site |
-| `U` | Open daily token usage across providers |
-| `A` / `!` | Toggle macOS alerts / jump to the latest alert |
-| `p` / `e` | Toggle pin / edit local name. Save an empty name to reset |
-| `d` | Mark a review row reviewed for this revision during this dashboard run |
-| `x` / `X` | Archive one row / its visible section. In hidden view, restore instead |
-| `H` / `u` | Toggle hidden view / undo the last visibility change |
-| `D` / `M` | Delegate this session's task / create a separate remote job. Press ← from Claude for OpenCode |
-| `R` | Open the remote control flow for Claude or Codex on this Mac |
-| `Esc` | Clear a search. With no search, exit the list |
-| `q` | Quit the dashboard and return to the original shell |
+| `Enter` | Open the selection beside the list by default. In two-window mode, switch the reusable agent window to this conversation. |
+| `Shift+W` | Toggle one or two windows for this run. Choose a screen if prompted. Press Enter to open an agent. Toggle back to detach the second window, then press Enter to resume beside the list. |
+| `o` | Open a separate Terminal window once. |
+| `Shift+O` | Choose the display for a one-time window. With one screen, this opens a regular window. |
+| `n` | Start an agent in the current layout. |
+| `Shift+N` | Open a separate Terminal window and choose a new agent there. |
+| `b` | Hide the side pane from the list. |
+| `q` | Quit the dashboard. Managed agent processes stay in tmux. |
 
-## Side console
+The one-time commands leave the layout setting unchanged. Closing a standalone window detaches its client. Exiting the agent itself ends the process.
 
-On the private AgentWatch server, hold **Control**, tap **B**, release both keys, then press the second key. Do not type a plus sign. Inside an existing tmux server, use its bindings to focus the list first.
+## 3. Navigation and search
 
-| Prefix | Then | Action |
-| --- | --- | --- |
-| `Ctrl+B` | `h` | Hide the side pane and expand the list |
-| `Ctrl+B` | `N` | Open the new-agent picker in Terminal |
-| `Ctrl+B` | `D` | Delegate from the side session |
-| `Ctrl+B` | `q` | Return to your original shell |
+| Key | Action |
+| --- | --- |
+| `?` / `m` | Open help / actions for the selection. |
+| `↑` or `k` / `↓` or `j` | Move up / down. |
+| `Page Up` / `Page Down` | Move one page. |
+| `/` then type then `Enter` | Search titles, local names, projects and tickets. |
+| `/` then `Ctrl+U` then `Enter` | Clear a search. |
+| `Esc` | Cancel editing. In the list, clear the filter text or quit if no search is active. |
+| `r` | Refresh now. |
 
-Clicking the sidebar also restores the list. In the full list click a ticket to open Jira or click elsewhere on a row to open the session. In a managed agent pane click a supported web link to open it. Close a standalone window to detach. Exiting the agent itself ends its process.
+## 4. Filters and attention
 
-## Menus and forms
+| Key | Action |
+| --- | --- |
+| `Tab` | Cycle provider and status filters, including Need Attention in the main list. |
+| `a` / `c` / `l` / `g` | All / Codex / Claude (lowercase L) / Gemini. |
+| `Shift+G` | Group by status, project, ticket or agent. |
+| `t` | Show decisions and unread replies in [Need Attention](guide.md#need-attention). |
+| `Shift+T` | Toggle Auto in that tab. Auto waits while the reusable second window is attached. |
+| `Shift+A` | Toggle macOS desktop notifications. |
+| `!` | Jump to the latest available alert. |
+
+## 5. Inspect and organize
+
+| Key | Action |
+| --- | --- |
+| `Space` | Preview the latest available reply. |
+| `v` | Inspect [session branches](guide.md#agent-context), checkout changes and recorded tests. |
+| `Shift+J` | Open the unique ticket on the configured Jira site. |
+| `Shift+U` | Show daily usage across providers. |
+| `p` | Pin or unpin the selected session. |
+| `e` | Edit its local name. Save an empty name to reset. |
+| `d` | Mark the current reply revision reviewed for this run. |
+| `x` / `Shift+X` | Archive a row / its visible section. In hidden view, restore instead. |
+| `Shift+H` / `u` | Toggle hidden view / undo the last visibility change. |
+
+## 6. Inside an agent
+
+These sequences apply to the side pane in AgentWatch’s private tmux server. Press **Ctrl+B**, release both keys, then press the second key. In a custom tmux server, use its bindings to focus the dashboard. From a separate Terminal window, switch back to the dashboard window for list actions.
+
+| Sequence | Action |
+| --- | --- |
+| `Ctrl+B` then `h` or `Shift+H` | Hide the side pane and expand the dashboard. |
+| `Ctrl+B` then `Shift+N` | Open the new-agent picker in Terminal. |
+| `Ctrl+B` then `Shift+D` | Delegate from the active side session. |
+| `Ctrl+B` then `q` | Return to the original shell. |
+
+## 7. Menus and forms
 
 | Where | Keys |
 | --- | --- |
-| Actions | `↑` `↓` or `k` `j`, then `Enter`. A listed shortcut also works. `m`, `q` or `Esc` closes |
-| Help, preview, Git, usage | Scroll with arrows, `j` `k` or page keys. Return with `Esc`, `q`, `Space` or `Enter` |
-| Search or rename | Type, `Backspace` to edit, `Ctrl+U` to clear, `Enter` to save or `Esc` to cancel |
-| New agent or new job | `Tab` or `→` for next agent, `Shift+Tab` or `←` for previous. Type a project or path, use `↑` `↓`, then `Enter`. `Esc` cancels |
-| Locked handoff | Change only the agent with Tab or arrows. `Enter` continues, `Esc` cancels |
-| Remote instructions | Enter a single `.` on its own line to finish writing instructions |
+| Actions and displays | `↑` `↓` or `k` `j`, then `Enter`. A listed action shortcut or a one-digit screen number selects directly. `m`, `q` or `Esc` closes. |
+| Help, preview, Git and usage | Scroll with arrows, `j`, `k` or page keys. Return with `Esc`, `q`, `Space` or `Enter`. |
+| Search and rename | Type, `Backspace` to edit, `Ctrl+U` to clear, `Enter` to save, `Esc` to cancel. |
+| New agent or job | `Tab` or `→` selects the next agent. `Shift+Tab` or `←` selects the previous one. Type a project or path, edit with `Backspace` or `Ctrl+U`, choose with `↑` `↓`, then press `Enter`. `Esc` cancels. |
+| Locked handoff | Change the agent with Tab or horizontal arrows. The project stays fixed. `Enter` continues, `Esc` cancels. |
 
-![Session actions menu with keyboard hints](screenshots/actions.png)
+## 8. Delegation and remote control
+
+| Key or prompt | Action |
+| --- | --- |
+| `Shift+D` / `F12` | Delegate the selected task / delegate from the active side session or selection. |
+| `Shift+M` | Start a separate remote job. In the picker press `←` from Claude for OpenCode. |
+| Instructions | Enter `.` alone on a line to finish. |
+| Job mode | `1` or `Enter` sends a read-only prompt. `2` copies the project read-only. `3` allows edits on a copy and returns a patch. `q` cancels. |
+| Destination and approval | A blank destination cancels when prompted. Review the project for secrets before copying. Only `y` confirms sending. |
+| `Shift+R` | Open remote control for a local Claude or Codex session. In the Codex prompt, `Enter` resumes, `y` enables remote control and `q` cancels. |
+
+## 9. Mouse and command line
+
+| Input | Action |
+| --- | --- |
+| Click the sidebar | Restore the full list. |
+| Click a ticket / elsewhere on a row | Open Jira / open the session in the current layout. |
+| Click a supported web link | Open the link from a managed agent pane. |
+| `agentwatch --help` | Show public command options. |
+| `agentwatch --once` | Print a snapshot and exit. |
+| `agentwatch --hours 48` | Set the activity window to 48 hours. The default is 24. |
+
+[Back to index](#index)

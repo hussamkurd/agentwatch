@@ -48,6 +48,7 @@ def draw(
     notice,
     *,
     auto=False,
+    two_windows=False,
     projection,
     prefs,
     insights,
@@ -122,6 +123,8 @@ def draw(
     counts = "  ".join(
         f"{sum(r.app == app for r in rows)} {app}" for app in DELEGATES
     )
+    if two_windows:
+        label += " · 2 windows"
     header = f"AGENTWATCH   {label}   {scope} · {hours}h   |   {alerts}"
     for extra in ("t attention", "m actions", "/ search", "G group", "U usage", "? help", counts):
         if len(header) + len(extra) + 3 >= w:
@@ -182,14 +185,15 @@ def draw(
     )
     put(
         h - 2,
-        "Enter side  O display  Space preview  m actions  n new  N window  D delegate  M new job  Tab filter  q quit"
+        (("Enter switch  W one window" if two_windows else "Enter side  W two windows")
+         + "  O display  Space preview  m actions  n new  N window  D delegate  M new job  Tab filter  q quit")
         if not show_hidden
         else "x restore  X restore section  H back  u undo  q quit",
     )
     if w < 54:
         compact = f"AW · {label}  {scope}"
         if label_mode == ATTENTION:
-            compact = f"{toggle} · Attention {len(view)}"
+            compact = f"{toggle} · Attention {len(view)}" + (" · 2 windows" if two_windows else "")
         put(0, fit(compact, w - 1), curses.A_BOLD)
         if view:
             put(h - 6, fit(alias or short_title(r), w - 1), curses.A_BOLD)

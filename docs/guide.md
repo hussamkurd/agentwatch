@@ -1,6 +1,6 @@
 # AgentWatch user guide
 
-[Overview](../README.md) · [All keyboard shortcuts](shortcuts.md) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
+[Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
 Track local Claude Code, Codex, Gemini CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
@@ -104,14 +104,19 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 
 | In the list | Action |
 | --- | --- |
-| `n` | Pick an agent and project for the side pane |
+| `n` | Pick an agent and project for the current layout |
 | `N` | Open Terminal immediately and choose an agent and project there |
 | `D` | Delegate the selected session’s task with its project locked |
 | `M` | Choose a project for a separate new remote job |
-| Enter or click a row | Open that session on the right |
+| Enter or click a row | Open that session in the current layout |
 | `o` | Open the selected session in its own Terminal window |
+| `W` | Switch between one window and a reusable second window |
 | `O` | Choose a display for the selected session |
 | `R` | Start the remote control flow for local Claude or Codex |
+
+**One window is the default on every launch.** Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
+
+Press **Shift+W** again to detach the second window. The agent process stays alive. Press **Enter** to bring the selected conversation beside the list. The one-time commands **o**, **Shift+O** and **Shift+N** do not change this setting.
 
 To watch the list on one screen and work on another, highlight a session and press **Shift+O**. Pick a display with the arrow keys and press **Enter**. Press **Esc** to cancel. The picker shows usable sizes and coordinates so you can distinguish displays with identical names. It remembers the last successful choice until the dashboard closes.
 

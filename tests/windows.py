@@ -90,7 +90,7 @@ fi''')
     assert not positions.exists()
     tmux("send-keys", "-t", pane, "draft")
     press("O", "Down", "Enter")
-    wait_for(screen, "Terminal opened on Demo")
+    assert "W two windows" in wait_for(screen, "Terminal opened on Demo")
     assert positions.read_text().strip() == "-1280 -300 0 500"
     assert "draft" in screen(pane)
     append(chat, id="789", type="gemini", tokens=dict(total=23456))

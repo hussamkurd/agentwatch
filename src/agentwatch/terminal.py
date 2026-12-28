@@ -93,14 +93,14 @@ TERMINAL_SCRIPT = """on run argv
                         if tty of selected tab of candidate is agentTTY then
                             set {x1, y1, x2, y2} to items 2 thru 5 of argv
                             set bounds of candidate to {x1 as integer, y1 as integer, x2 as integer, y2 as integer}
-                            return "placed"
+                            return "placed " & agentTTY
                         end if
                     end if
                 end repeat
             end try
         end if
+        return "opened " & (tty of agentTab)
     end tell
-    return "opened"
 end run"""
 
 
@@ -121,7 +121,8 @@ def terminal(name, bounds=None):
     )
     if p.returncode:
         raise ValueError("Terminal failed: " + p.stderr.strip())
-    return p.stdout.strip() == "placed"
+    result, _, tty = p.stdout.strip().partition(" ")
+    return result == "placed", tty
 
 
 def _layout(fields):
@@ -155,6 +156,8 @@ def new_id(app, sid):
 
 class Panes:
     def __init__(self):
+        self.viewer = None
+        self.attaching_until = 0
         self.contexts = {}
         self.visible = {}
         self.status_height = None
@@ -291,7 +294,38 @@ class Panes:
                 return True
         return False
 
-    def standalone(self, row, argv=None, bounds=None):
+    def viewer_attached(self):
+        if not self.viewer:
+            return False
+        tty, name = self.viewer
+        clients = tm("list-clients", "-F", "#{client_tty} #{session_name}").splitlines()
+        if f"{tty} {name}" in clients:
+            self.attaching_until = 0
+            return True
+        if time.monotonic() < self.attaching_until:
+            raise ValueError("Agent window is connecting · try again shortly")
+        self.viewer = None
+        return False
+
+    def close_viewer(self):
+        if self.viewer_attached():
+            tm("detach-client", "-t", self.viewer[0])
+            self.viewer = None
+
+    def _attach(self, name, bounds, shared):
+        if shared and self.viewer_attached():
+            tty, previous = self.viewer
+            if previous != name:
+                tm("switch-client", "-c", tty, "-t", "=" + name)
+                self.viewer = (tty, name)
+            return True
+        placed, tty = terminal(name, bounds)
+        if shared and tty.startswith("/dev/"):
+            self.viewer = (tty, name)
+            self.attaching_until = time.monotonic() + 3
+        return placed
+
+    def standalone(self, row, argv=None, bounds=None, shared=False):
         if not self.home:
             raise ValueError("Start AgentWatch in tmux")
         active = _layout("#{pane_id} #{session_id}")
@@ -302,7 +336,7 @@ class Panes:
         if pane in active:
             previous = self.windows.get(pane)
             if previous and tm("display-message", "-p", "-t", pane, "#{session_name}") == previous:
-                return terminal(previous, bounds)
+                return self._attach(previous, bounds, shared)
             # Move the live PTY to an independent session, preserving the process.
             empty = tm(*create, "/bin/sleep", "120")
             tm("join-pane", "-d", "-s", pane, "-t", empty)
@@ -314,12 +348,12 @@ class Panes:
             if argv is None:
                 argv = command(row)
             pane = tm(*create, sys.executable, "-c", RUN_SESSION, row.cwd, *argv)
-            if reuse:
+            if reuse or shared:
                 tag_agent(pane, key, row.cwd)
             self.opened[key] = pane
         self.windows[pane] = name
         try:
-            return terminal(name, bounds)
+            return self._attach(name, bounds, shared)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             if row.app == "New":
                 with suppress(ValueError, OSError, subprocess.TimeoutExpired):
@@ -355,10 +389,13 @@ class Panes:
             ],
         )
 
-    def new(self, app, cwd):
+    def new(self, app, cwd, shared=False, bounds=None):
         sid = str(uuid.uuid4())
         row = Row(app, "Working", time.time(), cwd, "New agent", new_id(app, sid), "")
-        self.show(row, new_command(app, sid))
+        if shared:
+            self.standalone(row, new_command(app, sid), bounds, shared=True)
+        else:
+            self.show(row, new_command(app, sid))
 
     def new_window(self, current, hours, hidden):
         sid = str(uuid.uuid4())

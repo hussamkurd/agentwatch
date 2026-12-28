@@ -44,6 +44,8 @@ class Dashboard:
         self.sessions = Sessions(hours)
         self.panes = Panes()
         self.display = None
+        self.two_windows = False
+        self.viewer_display = None
         self.git = GitInfo()
         self.alerts = Alerts()
         self.prefs = Preferences()
@@ -122,6 +124,7 @@ class Dashboard:
             self.hidden,
             self.notice,
             auto=self.auto,
+            two_windows=self.two_windows,
             projection=self.projection,
             prefs=self.prefs,
             insights=self.insights,
@@ -144,6 +147,8 @@ class Dashboard:
             self.selected = None
             self.pos = 0
         if self.view and self.panes.dashboard_active():
+            if self.two_windows and self.panes.viewer_attached():
+                return
             self.activate(10, self.view[self.pos])
 
     def search(self, win):
@@ -240,11 +245,37 @@ class Dashboard:
         if key == ord("M"):
             self.panes.delegate(*choice, "")
         else:
-            self.panes.new(*choice)
+            self.panes.new(*choice, shared=self.two_windows, bounds=self.viewer_bounds())
+
+    def viewer_bounds(self):
+        if self.two_windows and self.viewer_display is not None and not self.panes.viewer_attached():
+            display = displays().get(self.viewer_display)
+            if display:
+                return display[1]
+
+    def toggle_windows(self, win, row):
+        if self.two_windows:
+            self.panes.close_viewer()
+            self.viewer_display = None
+            self.two_windows = False
+            self.notice = "One window · Enter opens beside the list"
+            return
+        screens = displays()
+        if len(screens) > 1:
+            target = choose_display(win, row, screens, self.display)
+            if target is None:
+                return
+            self.viewer_display = self.display = target
+        self.panes.hide_side()
+        self.two_windows = True
+        self.notice = "Two windows · Enter opens or switches the agent window"
 
     def activate(self, key, row, win=None):
         if key in ENTER:
-            self.panes.show(row)
+            if self.two_windows:
+                self.panes.standalone(row, bounds=self.viewer_bounds(), shared=True)
+            else:
+                self.panes.show(row)
             self.following = row.identity
             self.refresh_at = 0
         elif key == ord("R"):
@@ -308,6 +339,8 @@ class Dashboard:
         if key in steps:
             self.pos = max(0, min(len(self.view) - 1, self.pos + steps[key]))
             self.selected = None
+        elif key == ord("W"):
+            self.toggle_windows(win, row)
         elif key == ord("?"):
             help_screen(win)
         elif key == ord("/"):

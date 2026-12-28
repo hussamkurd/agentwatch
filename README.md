@@ -2,7 +2,7 @@
 
 A macOS terminal dashboard for **Claude Code, Codex and Gemini CLI**. See which session needs an answer, preview finished work and return to a running agent without hunting through Terminal windows.
 
-[Install](#quick-start) · [User guide](docs/guide.md) · [Keyboard shortcuts](docs/shortcuts.md) · [400-session test](#how-it-handles-a-busy-day)
+[Install](#quick-start) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Keyboard by platform](docs/shortcuts.md#1-platform-and-keyboard) · [400-session test](#how-it-handles-a-busy-day)
 
 ![AgentWatch separates a refund decision from active background work and two replies ready for review](docs/screenshots/dashboard.png)
 
@@ -35,9 +35,11 @@ See the [agent context](docs/guide.md#agent-context) below each open console for
 
 Press **t** for [Need Attention](docs/guide.md#need-attention). Press **T** there to open the next pending session automatically after handling the current one and returning to the list.
 
-Press **Shift+O** to choose a display for the selected agent while the dashboard keeps updating on its original screen.
+AgentWatch starts in **one window**. Press **Shift+W** to use a second window for agents. Choose a display when prompted. **Enter** then switches the same second window between sessions. Press **Shift+W** again to return to one window.
 
-**Enter** opens the selected session beside the list. **o** opens it in its own Terminal window. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
+For a one-time window on a specific display, use **Shift+O**. This leaves the layout unchanged.
+
+In one-window mode, **Enter** opens the selected session beside the list. **o** opens it in its own Terminal window. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
 
 ![A Codex session with the compact AgentWatch sidebar on the left and a sample console on the right](docs/screenshots/split.png)
 

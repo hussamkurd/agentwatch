@@ -76,6 +76,7 @@ if __name__ == "__main__":
         "dashboard",
         "mouse",
         "windows",
+        "layout",
         "exit",
         "handoff",
         "recovery",

@@ -73,6 +73,7 @@ def actions(win, row, pinned, hidden):
         ("Enter", "Open side pane", 10),
         ("o", "Open standalone terminal", ord("o")),
         ("O", "Open on another display", ord("O")),
+        ("W", "Toggle one / two windows", ord("W")),
         ("Space", "Preview last response", 32),
         ("D", "Delegate this task", ord("D")),
         ("R", "Remote control", ord("R")),
@@ -99,7 +100,7 @@ def _choose(win, row, title, options, index=0):
             win.erase()
             h, w = win.getmaxyx()
             _put(win, 0, title, curses.A_BOLD)
-            _put(win, 1, task(row))
+            _put(win, 1, task(row) if row else "Agent window")
             count = max(1, h - 5)
             first = max(0, index - count + 1)
             for i, (shortcut, label, _) in enumerate(options[first : first + count], first):
@@ -161,20 +162,28 @@ def help_screen(win):
         win,
         "AGENTWATCH · SHORTCUTS",
         [
-            "Find and organize",
+            "1 · Navigation",
+            "Uppercase = Shift + letter. Ctrl is Control on Mac, Windows and Linux keyboards.",
+            "↑↓ or k/j move · Page Up/Down scroll · ? help · m actions · Esc clear or quit · q quit",
+            "",
+            "2 · Find and organize",
             "/ search · Ctrl+U clear · G group by status, project, ticket or agent",
             "t Need Attention · T toggle Auto in that tab",
             "Tab filter · a all · c Codex · l Claude · g Gemini",
             "e rename · p pin · d reviewed · x archive · X section · H hidden · u undo",
             "",
-            "Inspect",
+            "3 · Inspect",
             "m actions · Space answer · v Git · J Jira · U daily usage",
             "A toggle desktop notifications · ! jump to latest alert",
             "",
-            "Start and resume",
+            "4 · Start and resume",
+            "W toggle one / two windows · default one",
             "O choose display · keep monitoring here",
-            "Enter side · o window · n new side · N new window · R remote",
+            "Enter open · o window · n new agent · N new window · R remote",
             "D delegate this task · M new job · r refresh · b close side",
-            "Ctrl+B then h returns to the list. Ctrl+B then q returns to your shell.",
+            "",
+            "5 · Side console",
+            "Ctrl+B then h list · q shell · Shift+N new window · Shift+D delegate",
+            "Window placement, desktop alerts and link opening require macOS.",
         ],
     )
