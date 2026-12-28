@@ -35,6 +35,8 @@ See the [agent context](docs/guide.md#agent-context) below each open console for
 
 Press **t** for [Need Attention](docs/guide.md#need-attention). Press **T** there to open the next pending session automatically after handling the current one and returning to the list.
 
+Press **Shift+O** to choose a display for the selected agent while the dashboard keeps updating on its original screen.
+
 **Enter** opens the selected session beside the list. **o** opens it in its own Terminal window. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
 
 ![A Codex session with the compact AgentWatch sidebar on the left and a sample console on the right](docs/screenshots/split.png)

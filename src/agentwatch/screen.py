@@ -182,7 +182,7 @@ def draw(
     )
     put(
         h - 2,
-        "Enter side  Space preview  m actions  n new  N window  D delegate  M new job  Tab filter  q quit"
+        "Enter side  O display  Space preview  m actions  n new  N window  D delegate  M new job  Tab filter  q quit"
         if not show_hidden
         else "x restore  X restore section  H back  u undo  q quit",
     )

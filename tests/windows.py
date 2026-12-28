@@ -70,6 +70,43 @@ with dashboard():
     log = root / "log"
     assert log.read_text().splitlines() == [f"{root}/gemini --resume {sid}"]
 
+    monitors = root / "displays"
+    monitors.write_text(json.dumps([
+        [61, "Demo", 0, 24, 1024, 768], [74, "Demo", -1280, -300, 0, 500],
+    ]))
+    stub("osascript", '''if [ "$1" = "-l" ]; then
+    cat "$HOME/displays"
+    if [ -f "$HOME/disconnect" ]; then echo '[]' > "$HOME/displays"; fi
+else
+    echo "$3" >> "$HOME/attach"
+    echo "$4 $5 $6 $7" >> "$HOME/positions"
+    if [ "$#" = 7 ]; then echo placed; fi
+fi''')
+    positions = root / "positions"
+    menu = press("m", "O")
+    assert "OPEN ON DISPLAY" in menu and menu.count("Demo") == 2, menu
+    press("Escape")
+    wait_for(screen, "Gemini (1)")
+    assert not positions.exists()
+    tmux("send-keys", "-t", pane, "draft")
+    press("O", "Down", "Enter")
+    wait_for(screen, "Terminal opened on Demo")
+    assert positions.read_text().strip() == "-1280 -300 0 500"
+    assert "draft" in screen(pane)
+    append(chat, id="789", type="gemini", tokens=dict(total=23456))
+    wait_for(screen, "35.8K")
+    press("O", "Enter")
+    assert positions.read_text().splitlines() == ["-1280 -300 0 500"] * 2
+    (root / "disconnect").touch()
+    assert "Display unavailable" in press("O", "Enter")
+    monitors.write_text('[[42, "Solo", 0, 0, 960, 640]]')
+    assert "Display unavailable" in press("O")
+    assert len(positions.read_text().splitlines()) == 4
+    assert log.read_text().splitlines() == [f"{root}/gemini --resume {sid}"]
+    press("Enter")
+    assert tmux("display-message", "-p", "#{pane_id}") == pane
+    assert "draft" in screen(pane)
+
     for keys, agent in [((), "claude"), (("Tab", "Tab"), "gemini")]:
         before = attach()
         press("N")

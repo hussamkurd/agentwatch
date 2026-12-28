@@ -20,6 +20,7 @@ Uppercase letters mean **Shift** plus the letter. For example, **d** marks a rev
 | `G` | Cycle status → project → ticket → agent |
 | `r` | Refresh immediately |
 | `Enter` / `o` | Open the highlighted session beside the list / in a standalone Terminal window |
+| `O` (Shift+O) | Choose a connected display for the agent and keep monitoring here |
 | `n` / `N` | Start a new agent beside the list / in a new Terminal window |
 | `b` | Hide the side console when the list has focus |
 | `Space` | Preview the latest recorded answer |

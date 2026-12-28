@@ -110,7 +110,12 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 | `M` | Choose a project for a separate new remote job |
 | Enter or click a row | Open that session on the right |
 | `o` | Open the selected session in its own Terminal window |
+| `O` | Choose a display for the selected session |
 | `R` | Start the remote control flow for local Claude or Codex |
+
+To watch the list on one screen and work on another, highlight a session and press **Shift+O**. Pick a display with the arrow keys and press **Enter**. Press **Esc** to cancel. The picker shows usable sizes and coordinates so you can distinguish displays with identical names. It remembers the last successful choice until the dashboard closes.
+
+AgentWatch moves only the newly opened Terminal window. The list stays in place and continues refreshing. With one display or a disconnected target, the session opens in a regular window. macOS may adjust window bounds to fit the menu bar, Dock and Terminal character grid. Use extended displays to see different content on each screen. Screen names and positions are read from macOS on demand and never saved in the project.
 
 Claude is selected first. Use Tab or the left and right arrows to change agent. Search by typing, or enter a folder path. Use the up and down arrows and press Enter to confirm. Escape cancels. Allow macOS Terminal automation when prompted if you want standalone windows.
 

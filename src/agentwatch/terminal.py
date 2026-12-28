@@ -47,15 +47,64 @@ def tm(*args):
     return p.stdout.strip()
 
 
+SCREENS = """
+ObjC.import("AppKit")
+const screens = $.NSScreen.screens
+const top = screens.objectAtIndex(0).frame.size.height
+const result = []
+for (let i = 0; i < screens.count; i++) {
+    const screen = screens.objectAtIndex(i)
+    const id = ObjC.unwrap(screen.deviceDescription.objectForKey("NSScreenNumber"))
+    const frame = screen.visibleFrame
+    const x = frame.origin.x, y = top - frame.origin.y
+    result.push([id, ObjC.unwrap(screen.localizedName),
+                 ...[x, y - frame.size.height, x + frame.size.width, y].map(Math.round)])
+}
+JSON.stringify(result)
+"""
+
+
+def displays():
+    try:
+        data = subprocess.check_output(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-e", SCREENS],
+            text=True, stderr=subprocess.DEVNULL, timeout=5,
+        )
+        result = {}
+        for number, name, left, top, right, bottom in json.loads(data):
+            if (isinstance(name, str) and all(type(n) is int for n in (number, left, top, right, bottom))
+                    and right > left and bottom > top):
+                result[number] = (clean(name), (left, top, right, bottom))
+        return result
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError):
+        return {}
+
+
 TERMINAL_SCRIPT = """on run argv
     tell application "Terminal"
-        do script (item 1 of argv)
+        if (count argv) is 5 then set previousIDs to id of every window
+        set agentTab to do script (item 1 of argv)
         activate
+        if (count argv) is 5 then
+            try
+                set agentTTY to tty of agentTab
+                repeat with candidate in windows
+                    if (id of candidate) is not in previousIDs and (count tabs of candidate) is 1 then
+                        if tty of selected tab of candidate is agentTTY then
+                            set {x1, y1, x2, y2} to items 2 thru 5 of argv
+                            set bounds of candidate to {x1 as integer, y1 as integer, x2 as integer, y2 as integer}
+                            return "placed"
+                        end if
+                    end if
+                end repeat
+            end try
+        end if
     end tell
+    return "opened"
 end run"""
 
 
-def terminal(name):
+def terminal(name, bounds=None):
     socket = tm("display-message", "-p", "#{socket_path}")
     # zsh expands unquoted =name as an executable lookup before tmux sees it.
     if not re.fullmatch(r"aw-[0-9a-f]{14}", name):
@@ -64,7 +113,7 @@ def terminal(name):
         shlex.join([shutil.which("tmux"), "-S", socket, "attach-session", "-t"]) + f" '={name}'"
     )
     p = subprocess.run(
-        ["/usr/bin/osascript", "-e", TERMINAL_SCRIPT, "exec " + attach],
+        ["/usr/bin/osascript", "-e", TERMINAL_SCRIPT, "exec " + attach, *map(str, bounds or ())],
         text=True,
         capture_output=True,
         check=False,
@@ -72,6 +121,7 @@ def terminal(name):
     )
     if p.returncode:
         raise ValueError("Terminal failed: " + p.stderr.strip())
+    return p.stdout.strip() == "placed"
 
 
 def _layout(fields):
@@ -241,7 +291,7 @@ class Panes:
                 return True
         return False
 
-    def standalone(self, row, argv=None):
+    def standalone(self, row, argv=None, bounds=None):
         if not self.home:
             raise ValueError("Start AgentWatch in tmux")
         active = _layout("#{pane_id} #{session_id}")
@@ -252,8 +302,7 @@ class Panes:
         if pane in active:
             previous = self.windows.get(pane)
             if previous and tm("display-message", "-p", "-t", pane, "#{session_name}") == previous:
-                terminal(previous)
-                return
+                return terminal(previous, bounds)
             # Move the live PTY to an independent session, preserving the process.
             empty = tm(*create, "/bin/sleep", "120")
             tm("join-pane", "-d", "-s", pane, "-t", empty)
@@ -270,7 +319,7 @@ class Panes:
             self.opened[key] = pane
         self.windows[pane] = name
         try:
-            terminal(name)
+            return terminal(name, bounds)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             if row.app == "New":
                 with suppress(ValueError, OSError, subprocess.TimeoutExpired):

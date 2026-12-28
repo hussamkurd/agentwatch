@@ -72,6 +72,7 @@ def actions(win, row, pinned, hidden):
     options = [
         ("Enter", "Open side pane", 10),
         ("o", "Open standalone terminal", ord("o")),
+        ("O", "Open on another display", ord("O")),
         ("Space", "Preview last response", 32),
         ("D", "Delegate this task", ord("D")),
         ("R", "Remote control", ord("R")),
@@ -81,12 +82,23 @@ def actions(win, row, pinned, hidden):
         ("p", "Unpin" if pinned else "Pin", ord("p")),
         ("x", "Restore" if hidden else "Archive", ord("x")),
     ]
-    index = 0
+    return _choose(win, row, "ACTIONS · " + row.app, options)
+
+
+def choose_display(win, row, displays, previous):
+    options = []
+    for i, (number, (name, (x, y, right, bottom))) in enumerate(displays.items(), 1):
+        options.append((str(i), f"{name} · {right-x}×{bottom-y} · ({x}, {y})", number))
+    index = list(displays).index(previous) if previous in displays else 0
+    return _choose(win, row, "OPEN ON DISPLAY", options, index)
+
+
+def _choose(win, row, title, options, index=0):
     with _overlay(win):
         while True:
             win.erase()
             h, w = win.getmaxyx()
-            _put(win, 0, "ACTIONS · " + row.app, curses.A_BOLD)
+            _put(win, 0, title, curses.A_BOLD)
             _put(win, 1, task(row))
             count = max(1, h - 5)
             first = max(0, index - count + 1)
@@ -108,8 +120,10 @@ def actions(win, row, pinned, hidden):
                 index = (index - 1) % len(options)
             elif key in (curses.KEY_DOWN, "j"):
                 index = (index + 1) % len(options)
-            elif isinstance(key, str) and any(ord(key) == value for _, _, value in options):
-                return ord(key)
+            elif isinstance(key, str):
+                for shortcut, _, value in options:
+                    if key == shortcut or (key == " " and shortcut == "Space"):
+                        return value
 
 
 def edit(win, label, initial="", on_change=None):
@@ -158,6 +172,7 @@ def help_screen(win):
             "A toggle desktop notifications · ! jump to latest alert",
             "",
             "Start and resume",
+            "O choose display · keep monitoring here",
             "Enter side · o window · n new side · N new window · R remote",
             "D delegate this task · M new job · r refresh · b close side",
             "Ctrl+B then h returns to the list. Ctrl+B then q returns to your shell.",

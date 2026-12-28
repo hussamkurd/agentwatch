@@ -7,7 +7,7 @@ import subprocess
 import time
 
 from .alerts import Alerts
-from .dialogs import actions, edit, help_screen, panel
+from .dialogs import actions, choose_display, edit, help_screen, panel
 from .gitinfo import GitInfo
 from .insights import inspect_row, usage_lines
 from .model import GROUPS
@@ -24,7 +24,7 @@ from .state import (
     set_alias,
     set_pin,
 )
-from .terminal import Panes, open_link
+from .terminal import Panes, displays, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
@@ -43,6 +43,7 @@ class Dashboard:
     def __init__(self, hours):
         self.sessions = Sessions(hours)
         self.panes = Panes()
+        self.display = None
         self.git = GitInfo()
         self.alerts = Alerts()
         self.prefs = Preferences()
@@ -241,13 +242,29 @@ class Dashboard:
         else:
             self.panes.new(*choice)
 
-    def activate(self, key, row):
+    def activate(self, key, row, win=None):
         if key in ENTER:
             self.panes.show(row)
             self.following = row.identity
             self.refresh_at = 0
         elif key == ord("R"):
             self.panes.remote(row)
+        elif key == ord("O"):
+            screens = displays()
+            target = None
+            if len(screens) > 1:
+                target = choose_display(win, row, screens, self.display)
+                if target is None:
+                    return
+                screens = displays()
+            destination = screens.get(target) if len(screens) > 1 else None
+            placed = self.panes.standalone(row, bounds=destination[1] if destination else None)
+            self.refresh_at = 0
+            if destination and placed:
+                self.display = target
+                self.notice = "Terminal opened on " + destination[0]
+            else:
+                self.notice = "Display unavailable · opened a regular Terminal window"
         elif key == ord("o"):
             self.panes.standalone(row)
             self.refresh_at = 0
@@ -264,6 +281,8 @@ class Dashboard:
             self.notice = "Could not save recency · " + str(e)
 
     def handle(self, win, key):
+        if key == curses.KEY_RESIZE:
+            return
         self.notice = ""
         if key == curses.KEY_MOUSE:
             key = self.mouse()
@@ -361,7 +380,7 @@ class Dashboard:
             else:
                 self.notice = open_link(f"{JIRA}/browse/{row.key}")
         elif row:
-            self.activate(key, row)
+            self.activate(key, row, win)
 
 
 def dashboard(win, hours):
