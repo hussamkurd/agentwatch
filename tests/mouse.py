@@ -123,7 +123,7 @@ try:
     assert private("list-panes", "-F", "#{pane_id}") == "%0"
     assert agent in private("list-panes", "-s", "-F", "#{pane_id}").splitlines()
     send(b"o")
-    name = shlex.split((root / "attach").read_text())[-1][1:]
+    name = private("display-message", "-p", "-t", agent, "#{session_name}")
     private("switch-client", "-t", name)
     assert active() == agent
     send(b"\033[<0;1;3M\033[<32;14;3M\033[<0;14;3m")

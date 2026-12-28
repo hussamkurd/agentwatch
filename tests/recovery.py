@@ -38,10 +38,15 @@ append(chat, id="123", type="user", content=[dict(text="Two")])
 
 
 @contextmanager
-def launch():
+def launch(command=None):
     pid, fd = pty.fork()
     if not pid:
         fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        if command == "viewer":
+            (root / "tty").write_text(os.ttyname(0))
+            command = wait_for((root / "attach").read_text, "attach-session")
+        if command:
+            os.execl("/bin/zsh", "zsh", "-fc", command)
         os.execl(app, str(app))
 
     def console():
@@ -78,6 +83,21 @@ def panes():
 def quit_dashboard(target):
     private("send-keys", "-t", target, "q")
     wait_for(lambda: str(not private("list-clients")), "True")
+
+
+def viewer():
+    return private("list-clients", "-f", "#{m:aw-*,#{session_name}}", "-F", "#{pane_id}")
+
+
+@contextmanager
+def managed(target, *keys):
+    (root / "attach").write_text("")
+    (root / "tty").write_text("")
+    with launch("viewer"):
+        wait_for((root / "tty").read_text, "/dev/")
+        private("send-keys", "-t", target, *keys)
+        wait_for(viewer, "%")
+        yield
 
 
 try:
@@ -142,5 +162,55 @@ try:
         replacement = wait_for(panes, claude)
         assert not any(line.startswith(side + " ") for line in replacement.splitlines())
         quit_dashboard(current)
+    stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[1,"Left",0,0,800,600],[2,"Right",800,0,1600,600]]'; exit; fi
+echo "$3" >> "$HOME/attach"
+echo "$4 $5 $6 $7" >> "$HOME/positions"
+echo "placed $(cat "$HOME/tty")"''')
+    with launch() as first_read:
+        wait_for(first_read, b"AGENTWATCH")
+        first = home()
+        with managed(first, "g", "O", "Down", "Enter"):
+            live = viewer()
+            private("send-keys", "-t", live, "unfinished")
+            original = sorted(panes().splitlines())
+            private("send-keys", "-t", first, "q")
+            wait_for(lambda: str(not home()), "True")
+            with launch() as read:
+                wait_for(read, b"2 windows")
+                current = home()
+                private("send-keys", "-t", current, "r", "l", "Enter")
+                wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
+                private("send-keys", "-t", current, "g", "Enter")
+                wait_for(viewer, live)
+                assert private("list-panes", "-t", current, "-F", "#{pane_id}") == current
+                assert len((root / "attach").read_text().splitlines()) == 1
+                assert sorted(panes().splitlines()) == original
+                private("detach-client", "-s", private("display-message", "-p", "-t", live, "#{session_name}"))
+                with managed(current, "Enter"):
+                    assert viewer() == live
+                    assert (root / "positions").read_text().splitlines() == ["800 0 1600 600"] * 2
+                wait_for(lambda: str(not viewer()), "True")
+                private("send-keys", "-t", current, "W", "Enter")
+                wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), live)
+                assert "unfinished" in private("capture-pane", "-p", "-t", live)
+                private("select-pane", "-t", current)
+                (root / "attach").write_text("")
+                private("send-keys", "-t", current, "o", "W")
+                late = wait_for((root / "attach").read_text, "attach-session")
+                screen = lambda: private("capture-pane", "-p", "-t", current)
+                wait_for(screen, "One window")
+                with launch(f"({late}) && echo cancelled") as delayed:
+                    wait_for(delayed, b"cancelled")
+                assert not viewer()
+                session = private("display-message", "-p", "-t", live, "#{session_name}")
+                with launch(f"exec tmux -L agentwatch-live attach-session -t {session}"):
+                    wait_for(viewer, live)
+                    private("send-keys", "-t", current, "W", "Enter")
+                    wait_for(screen, "Two windows")
+                    private("send-keys", "-t", current, "W")
+                    wait_for(screen, "One window")
+                    assert viewer() == live
+                wait_for(lambda: str(not viewer()), "True")
+                quit_dashboard(current)
 finally:
     private("kill-server")

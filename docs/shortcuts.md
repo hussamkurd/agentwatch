@@ -2,7 +2,7 @@
 
 [User guide](guide.md) · [Overview](../README.md)
 
-**Start here.** Press `?` for help or `m` for actions in the dashboard. Each launch starts in one window. Press `Shift+W` to change the layout.
+**Start here.** Press `?` for help or `m` for actions in the dashboard. A fresh launch starts in one window. Reopening the dashboard reconnects to a surviving shared window. Press `Shift+W` to change the layout.
 
 ## Index
 

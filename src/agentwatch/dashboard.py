@@ -43,9 +43,8 @@ class Dashboard:
     def __init__(self, hours):
         self.sessions = Sessions(hours)
         self.panes = Panes()
-        self.display = None
-        self.two_windows = False
-        self.viewer_display = None
+        self.two_windows, self.viewer_display = self.panes.recover_viewer()
+        self.display = self.viewer_display
         self.git = GitInfo()
         self.alerts = Alerts()
         self.prefs = Preferences()
@@ -270,6 +269,7 @@ class Dashboard:
             if target is None:
                 return
             self.viewer_display = self.display = target
+        self.panes.remember_display(self.viewer_display)
         self.panes.hide_side()
         self.two_windows = True
         self.notice = "Two windows · Enter opens or switches the agent window"
@@ -291,6 +291,8 @@ class Dashboard:
             bounds = destination[1] if destination else None
         else:
             bounds = self.viewer_bounds()
+        if choose or not self.two_windows:
+            self.panes.remember_display(target)
         placed = self.panes.standalone(row, bounds=bounds, shared=True)
         self.two_windows = True
         self.viewer_display = target

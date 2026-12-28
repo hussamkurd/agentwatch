@@ -120,9 +120,9 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 | `O` | Choose a display for the selected and subsequent sessions |
 | `R` | Start the remote control flow for local Claude or Codex |
 
-**One window is the default on every launch.** Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
+**A fresh launch starts in one window.** If you quit the dashboard while its shared agent window is open, relaunching on the private server reconnects to that window. Independent windows stay separate. Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
 
-Press **Shift+W** again to detach the second window. The agent process stays alive. Press **Enter** to bring the selected conversation beside the list. Both **o** and **Shift+O** enable two windows immediately. Click another agent’s name or press **Enter** to switch that window to the new conversation. Press **m** to see the current Enter action and change the layout. **Shift+N** opens an independent picker without changing the layout.
+Closing the agent window leaves the dashboard in two-window mode. Click another row or press **Enter** to reopen it on the chosen display if available. Press **Shift+W** to return to one window, even while the second window is opening or after it closes. The agent process stays alive. Press **Enter** to bring the selected conversation beside the list. Both **o** and **Shift+O** enable two windows immediately. Click another agent’s name or press **Enter** to switch that window to the new conversation. Press **m** to see the current Enter action and change the layout. **Shift+N** opens an independent picker without changing the layout.
 
 To watch the list on one screen and work on another, highlight a session and press **Shift+O**. Pick a display with the arrow keys and press **Enter**. Press **Esc** to cancel. The picker shows usable sizes and coordinates so you can distinguish displays with identical names. It remembers the last successful choice until the dashboard closes.
 
@@ -138,7 +138,7 @@ Press **q** from the list to return to your original shell. **Escape** clears an
 
 ## Recover running work
 
-Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. Detach first if you want to move that process into the sidebar.
+Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. For a window opened before this update, close that Terminal window first so its session can move into the sidebar.
 
 Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex and Antigravity agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
 

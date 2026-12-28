@@ -106,14 +106,24 @@ TERMINAL_SCRIPT = """on run argv
 end run"""
 
 
-def terminal(name, bounds=None):
+def terminal(name, bounds=None, shared=False):
     socket = tm("display-message", "-p", "#{socket_path}")
     # zsh expands unquoted =name as an executable lookup before tmux sees it.
     if not re.fullmatch(r"aw-[0-9a-f]{14}", name):
         raise ValueError("Invalid window ID")
-    attach = (
-        shlex.join([shutil.which("tmux"), "-S", socket, "attach-session", "-t"]) + f" '={name}'"
-    )
+    mux = [shutil.which("tmux"), "-S", socket]
+    if shared and private_tmux():
+        # A cancelled or superseded Terminal launch must not attach late.
+        token = uuid.uuid4().hex
+        tm("set-option", "-g", "@aw_pending", token)
+        condition = "#{==:#{@aw_pending}," + token + "}"
+        # exec preserves the shell PID as the identity of the tmux client.
+        attach = shlex.join([*mux, "if-shell", "-F", condition]) + (
+            ' "set-option -g @aw_viewer_pid $$ ; set-option -gu @aw_pending ; '
+            f'attach-session -t ={name}"'
+        )
+    else:
+        attach = shlex.join([*mux, "attach-session", "-t"]) + f" '={name}'"
     p = subprocess.run(
         ["/usr/bin/osascript", "-e", TERMINAL_SCRIPT, "exec " + attach, *map(str, bounds or ())],
         text=True,
@@ -296,34 +306,70 @@ class Panes:
                 return True
         return False
 
-    def viewer_attached(self):
+    def _managed_client(self):
+        clients = tm(
+            "list-clients", "-f", "#{==:#{client_pid},#{@aw_viewer_pid}}",
+            "-F", "#{client_tty} #{session_name} #{@aw_target}",
+        )
+        for line in clients.splitlines():
+            tty, name, *target = line.split()
+            if target == [tty, name] and name in self.windows.values():
+                return tty, name
+
+    def recover_viewer(self):
+        if private_tmux():
+            tm("set-option", "-gu", "@aw_pending")
+            self.viewer = self._managed_client()
+        if self.viewer:
+            display = tm("show-options", "-gqv", "@aw_display")
+            return True, int(display) if display.isdecimal() else None
+        return False, None
+
+    def remember_display(self, display):
+        if private_tmux():
+            tm("set-option", "-g", "@aw_display", "" if display is None else str(display))
+
+    def viewer_attached(self, *, closing=False):
         if not self.viewer:
             return False
         tty, name = self.viewer
-        clients = tm("list-clients", "-F", "#{client_tty} #{session_name}").splitlines()
-        if f"{tty} {name}" in clients:
+        if private_tmux():
+            attached = self._managed_client() == self.viewer
+        else:
+            attached = f"{tty} {name}" in tm(
+                "list-clients", "-F", "#{client_tty} #{session_name}"
+            ).splitlines()
+        if attached:
             self.attaching_until = 0
             return True
-        if time.monotonic() < self.attaching_until:
-            raise ValueError("Agent window is connecting · try again shortly")
+        if not closing and time.monotonic() < self.attaching_until:
+            if not private_tmux() or tm("show-options", "-gqv", "@aw_pending"):
+                raise ValueError("Agent window is connecting · try again shortly")
         self.viewer = None
         return False
 
     def close_viewer(self):
-        if self.viewer_attached():
+        if private_tmux():
+            tm("set-option", "-gu", "@aw_pending")
+        if self.viewer_attached(closing=True):
             tm("detach-client", "-t", self.viewer[0])
             self.viewer = None
+
+    def _set_viewer(self, tty, name):
+        if private_tmux():
+            tm("set-option", "-g", "@aw_target", f"{tty} {name}")
+        self.viewer = (tty, name)
 
     def _attach(self, name, bounds, shared):
         if shared and self.viewer_attached():
             tty, previous = self.viewer
             if previous != name:
                 tm("switch-client", "-c", tty, "-t", "=" + name)
-                self.viewer = (tty, name)
+                self._set_viewer(tty, name)
             return True
-        placed, tty = terminal(name, bounds)
+        placed, tty = terminal(name, bounds, shared)
         if shared and tty.startswith("/dev/"):
-            self.viewer = (tty, name)
+            self._set_viewer(tty, name)
             self.attaching_until = time.monotonic() + 3
         return placed
 
