@@ -5,7 +5,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from .model import DELEGATES, clean
+from .model import PROVIDERS, clean
 from .projection import ATTENTION
 from .view import (
     age,
@@ -121,14 +121,14 @@ def draw(
     scope = f"/{query}" if query else mode
     alerts = "alerts on" if prefs.alerts else "alerts off"
     counts = "  ".join(
-        f"{sum(r.app == app for r in rows)} {app}" for app in DELEGATES
+        f"{sum(r.app == app for r in rows)} {app}" for app in PROVIDERS
     )
     if two_windows:
         label += " · 2 windows"
     header = f"AGENTWATCH   {label}   {scope} · {hours}h   |   {alerts}"
-    for extra in ("t attention", "m actions", "/ search", "G group", "U usage", "? help", counts):
+    for extra in ("t attention", "m actions", counts, "/ search", "G group", "U usage", "? help"):
         if len(header) + len(extra) + 3 >= w:
-            break
+            continue
         header += "   " + extra
     put(0, header, curses.A_BOLD)
     hits = {}

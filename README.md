@@ -1,6 +1,6 @@
 # AgentWatch
 
-A macOS terminal dashboard for **Claude Code, Codex and Gemini CLI**. See which session needs an answer, preview finished work and return to a running agent without hunting through Terminal windows.
+A macOS terminal dashboard for **Claude Code, Codex, Gemini CLI and Google Antigravity CLI**. See which session needs an answer, preview finished work and return to a running agent without hunting through Terminal windows.
 
 [Install](#quick-start) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Keyboard by platform](docs/shortcuts.md#1-platform-and-keyboard) · [400-session test](#how-it-handles-a-busy-day)
 
@@ -27,7 +27,7 @@ python3 build.py
 ./dist/agentwatch
 ```
 
-Press **n** to choose a project and start an agent. Claude is selected first. Press **Tab** to change it. Already have sessions? Press **c** for Codex, **l** for Claude, **g** for Gemini or **a** for all.
+Press **n** to choose a project and start an agent. Claude is selected first. Press **Tab** to change it. Already have sessions? Press **c** for Codex, **l** for Claude, **g** for Gemini CLI, **i** for Antigravity CLI or **a** for all.
 
 ![Codex filter with four sessions across projects and the selected checkout task](docs/screenshots/codex.png)
 

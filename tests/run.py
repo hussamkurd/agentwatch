@@ -73,6 +73,7 @@ def run(suite):
 if __name__ == "__main__":
     for suite in (
         "background",
+        "antigravity",
         "dashboard",
         "mouse",
         "windows",

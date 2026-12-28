@@ -28,8 +28,8 @@ from .terminal import Panes, displays, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
-FILTERS = ["All", "Codex", "Claude", "Gemini", "Mini", ATTENTION, *GROUPS]
-FILTER_KEYS = {ord(k): v for k, v in zip("aclg", FILTERS)}
+FILTERS = ["All", "Codex", "Claude", "Gemini", "Antigravity", "Mini", ATTENTION, *GROUPS]
+FILTER_KEYS = {ord(k): v for k, v in zip("aclgi", FILTERS)}
 FILTER_KEYS[ord("t")] = ATTENTION
 NEW_KEYS = {
     ord("n"): "NEW SIDE",

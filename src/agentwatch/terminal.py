@@ -15,13 +15,13 @@ from contextlib import suppress
 from urllib.parse import urlsplit
 
 from .mini import JOB_ID
-from .model import AGENTS, DELEGATES, Row, clean
+from .model import AGENTS, PROVIDERS, Row, clean
 from .paths import EXECUTABLE, STATE
 from .view import clip, reply_lines, short_title
 
 
 def _binary(app):
-    binary = shutil.which(app.lower())
+    binary = shutil.which("agy" if app == "Antigravity" else app.lower())
     if not binary:
         raise ValueError(app + " CLI not found")
     return binary
@@ -33,6 +33,8 @@ def command(row: Row):
     if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", row.sid):
         raise ValueError("Invalid session UUID")
     binary = _binary(row.app)
+    if row.app == "Antigravity":
+        return [binary, "--conversation", row.sid]
     if row.app == "Codex":
         action = "resume"
     else:
@@ -150,8 +152,8 @@ def tag_agent(pane, key, cwd):
 
 
 def new_id(app, sid):
-    # Codex assigns its own ID. Keep the PTY addressable without guessing a thread.
-    return "live-" + sid if app == "Codex" else sid
+    # Codex and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
+    return "live-" + sid if app in ("Codex", "Antigravity") else sid
 
 
 class Panes:
@@ -193,7 +195,7 @@ class Panes:
                 app, sid = key[:2]
                 key = tuple(key)
                 if (
-                    app not in DELEGATES
+                    app not in PROVIDERS
                     or not isinstance(cwd, str)
                     or not isinstance(sid, str)
                     or (app not in AGENTS and not JOB_ID.fullmatch(sid))
@@ -415,7 +417,7 @@ class Panes:
         )
 
     def remote(self, row):
-        if row.mini or row.app == "Gemini":
+        if row.mini or row.app not in ("Claude", "Codex"):
             raise ValueError("Remote control only supports local Claude and Codex")
         binary = command(row)[0]
         if row.app == "Claude":

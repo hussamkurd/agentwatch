@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
-Track local Claude Code, Codex, Gemini CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
 ## Build and run
 
@@ -31,6 +31,12 @@ agentwatch
 ```
 
 Keep the export line in your shell profile if needed for later terminals. Examples below use `agentwatch`. Substitute `./dist/agentwatch` when running from the checkout.
+
+## Google agents
+
+Press **g** for Gemini CLI or **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
+
+AgentWatch reads Antigravity’s local CLI summary database for recent conversations with a local workspace. It displays the title, project, activity time and reported status. Idle does not imply an unread reply. Antigravity IDE history, full transcript previews and token counts are outside this integration. Install `agy` on your PATH to open conversations.
 
 ## Review a Codex task
 
@@ -134,11 +140,11 @@ Press **q** from the list to return to your original shell. **Escape** clears an
 
 Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. Detach first if you want to move that process into the sidebar.
 
-Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
+Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex and Antigravity agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
 
 ## Review and organize
 
-- Use arrows or j/k to move, Tab to filter, and a/c/l/g for all, Codex, Claude or Gemini. Use r to refresh and q to quit.
+- Use arrows or j/k to move, Tab to filter, and a/c/l/g/i for all, Codex, Claude, Gemini CLI or Antigravity CLI. Use r to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
 - Use d to mark the displayed revision reviewed until the dashboard closes. Use x to hide a row, X to hide its visible section, H to view hidden rows and x again to restore. Use u to undo the last visibility change. These actions leave the conversation and running agent alone.
 
@@ -195,7 +201,7 @@ Install a version of `delegate-ssh` that supports `check --agent opencode` and `
 3. Choose **1** for the prompt alone, **2** to let OpenCode read a copy, or **3** for edits to a copy. The compatible helper disables project configuration and shell access. Tool permissions depend on the trusted host's configuration. Check the files and destination before answering **y**.
 4. Find the job under **All** or **Mini**. Reopen it to collect results or retry a connection failure on the original host. A failed run shows **Stopped**. Review any patch manually.
 
-OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex or Gemini.
+OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex, Gemini or Antigravity.
 
 ### Local data
 

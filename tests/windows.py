@@ -167,7 +167,7 @@ fi''')
         root / "prompt"
     ).read_text() == "Selected task: project $ with spaces - TestGemini\n\nExample task"
     assert "Mini ·" in press("a", "r")
-    press("g", "Tab", "Enter")
+    press("g", "Tab", "Tab", "Enter")
     wait_for(lambda: tmux("capture-pane", "-p"), job)
     assert skill.read_text().splitlines() == calls + [f"wait {job}"]
 
