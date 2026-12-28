@@ -297,6 +297,7 @@ def codex(now, cut):
                     *ticket(title, prompt, cwd, branch),
                     tokens,
                     prompted,
+                    branches=(branch,) if isinstance(branch, str) and branch else (),
                     transcript=str(path),
                 ),
                 checks,

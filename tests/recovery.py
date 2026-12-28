@@ -27,6 +27,9 @@ append(
     cwd=str(root),
     name="One",
 )
+transcript = root / "projects/demo" / (claude + ".jsonl")
+transcript.parent.mkdir(parents=True)
+append(transcript, gitBranch="feature/one", type="assistant", message={"content": "Fixed receipts"})
 chat = root / ".gemini/tmp/demo/chats/session-test.jsonl"
 chat.parent.mkdir(parents=True)
 (chat.parent.parent / ".project_root").write_text(str(root))
@@ -81,11 +84,25 @@ try:
     with launch() as read:
         wait_for(read, b"AGENTWATCH")
         first = home()
+        wait_for(read, b"@feature/one")
         private("send-keys", "-t", first, "l", "Enter")
         side = wait_for(panes, claude).split()[0]
+        wait_for(read, b"Fixed receipts")
+        assert private("display-message", "-p", "#{pane_id}") == side
+        append(transcript, gitBranch="feature/two", type="assistant",
+               message={"content": "Updated taxes #[bold] #(echo unsafe)"})
+        wait_for(read, b"Updated taxes")
+        wait_for(read, b"feature/two")
+        assert private("display-message", "-p", "#{pane_id}") == side
         private("select-pane", "-t", first)
         private("send-keys", "-t", first, "g", "o")
         original = sorted(wait_for(panes, gemini).splitlines())
+        standalone = next(line.split()[0] for line in original if gemini in line)
+        def footer(pane):
+            return private("display-message", "-p", "-t", pane, "#{E:status-format[2]}")
+        wait_for(lambda: footer(standalone), "Two")
+        assert "Updated taxes" in footer(side)
+        assert "Updated taxes" not in footer(standalone)
         wait_for(lambda: (root / "launches").read_text(), gemini)
         with launch() as second:
             wait_for(second, b"already open")

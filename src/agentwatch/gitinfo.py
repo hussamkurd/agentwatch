@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .model import clean
 
 
-def _checkout(cwd):
+def _checkout(cwd, branches=()):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", LC_ALL="C")
     git = [
@@ -41,6 +41,57 @@ def _checkout(cwd):
             output.seek(0)
             return output.read().decode("utf-8", "replace")
 
+    def delta(*revisions):
+        diff = read(
+            "diff", "--numstat", "-z", "--no-relative", "--no-renames",
+            "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", *revisions, "--",
+        )
+        added = removed = 0
+        paths = []
+        for item in diff.split("\0"):
+            if item:
+                plus, minus, path = item.split("\t", 2)
+                paths.append(clean(path))
+                if plus != "-":
+                    added += int(plus)
+                    removed += int(minus)
+        return paths, added, removed
+
+    def comparisons():
+        refs = read("for-each-ref", "--format=%(refname)%09%(objectname)%09%(symref)",
+                    "refs/heads", "refs/remotes/origin/HEAD")
+        heads = {}
+        default = ""
+        for line in refs.splitlines():
+            ref, sha, target = line.split("\t")
+            if ref == "refs/remotes/origin/HEAD" and target:
+                default = target.removeprefix("refs/remotes/")
+                base = sha
+            elif ref.startswith("refs/heads/"):
+                heads[ref.removeprefix("refs/heads/")] = sha
+        if not default:
+            default = next((b for b in ("main", "master") if b in heads), "")
+            base = heads.get(default)
+        for name in branches:
+            label = "Branch " + clean(name)
+            if name not in heads or not base:
+                yield label + " · comparison unavailable"
+                continue
+            if name == default and heads[name] == base:
+                yield label + " · default branch"
+                continue
+            span = base + "..." + heads[name]
+            try:
+                paths, added, removed = delta(span)
+            except subprocess.CalledProcessError:
+                yield label + " · comparison unavailable"
+                continue
+            count = "1 file" if len(paths) == 1 else f"{len(paths)} files"
+            stat = f"{count} +{added} -{removed}" if paths else "no unique changes"
+            yield f"{label} vs {clean(default)} · {stat}"
+            if paths:
+                yield "Committed paths · " + ", ".join(paths[:20])
+
     try:
         # Even status can invoke a checkout's configured clean/process filters.
         for key in read("config", "--list", "--name-only", "-z").split("\0"):
@@ -71,38 +122,32 @@ def _checkout(cwd):
                 files.append(record[2:4] + " " + clean(path))
         added = removed = 0
         if files:
-            diff = read(
-                "diff",
-                "--numstat",
-                "-z",
-                "--no-relative",
-                "--no-renames",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--ignore-submodules=all",
-                oid,
-                "--",
-            )
-            for item in diff.split("\0"):
-                if item:
-                    plus, minus, _ = item.split("\t", 2)
-                    if plus != "-":
-                        added += int(plus)
-                        removed += int(minus)
+            _, added, removed = delta(oid)
         count = "1 file" if len(files) == 1 else f"{len(files)} files"
         summary = f"{clean(branch)} · {count} · +{added} -{removed}"
+        comparisons_text = []
+        if branches:
+            try:
+                comparisons_text.extend(comparisons())
+            except (OSError, ValueError, subprocess.SubprocessError):
+                comparisons_text.append("Branch comparison unavailable")
         lines = [
             summary,
             "Checkout · line counts cover tracked text changes against HEAD",
+            *comparisons_text,
             *files[:200],
         ]
         if len(files) > 200:
             lines.append(f"… {len(files) - 200} more files")
-        return lines
+        local = " · " + files[0][3:] if files else ""
+        compact = "Checkout " + summary + local
+        if comparisons_text:
+            compact += " · " + " · ".join(comparisons_text[:2])
+        return lines, compact
     except subprocess.TimeoutExpired:
-        return ["Git timed out"]
+        return ["Git timed out"], "Git timed out"
     except (OSError, ValueError, subprocess.CalledProcessError, IndexError):
-        return ["Git unavailable"]
+        return ["Git unavailable"], "Git unavailable"
 
 
 class GitInfo:
@@ -111,9 +156,9 @@ class GitInfo:
         self.pending = {}
         self.cache = {}
 
-    def lines(self, cwd):
+    def _report(self, cwd, branches):
         if not cwd or not os.path.isabs(cwd):
-            return ["Git unavailable"]
+            return ["Git unavailable"], "Git unavailable"
         now = time.monotonic()
         for key, future in list(self.pending.items()):
             if future.done():
@@ -121,14 +166,24 @@ class GitInfo:
                 del self.pending[key]
         if len(self.cache) > 128:
             self.cache.pop(min(self.cache, key=lambda path: self.cache[path][0]))
-        stamp, lines = self.cache.get(cwd, (None, ["Checking Git…"]))
+        key = (cwd, branches)
+        stamp, report = self.cache.get(key, (None, (["Checking Git…"], "Checking Git…")))
         if (
             (stamp is None or now - stamp >= 10)
-            and cwd not in self.pending
+            and key not in self.pending
             and len(self.pending) < 6
         ):
-            self.pending[cwd] = self.pool.submit(_checkout, cwd)
-        return lines
+            self.pending[key] = self.pool.submit(_checkout, cwd, branches)
+        return report
+
+    def lines(self, cwd, branches=()):
+        return self._report(cwd, branches)[0]
+
+    def context(self, row):
+        _, checkout = self._report(row.cwd, row.branches)
+        if row.branches:
+            return "Session " + ", ".join(row.branches) + " · " + checkout
+        return checkout
 
     def summary(self, cwd):
         return self.lines(cwd)[0]

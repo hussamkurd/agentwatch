@@ -29,6 +29,14 @@ class InsightsTest(unittest.TestCase):
                 file=stream,
             )
 
+    def test_recent_branches_exclude_suggestions(self):
+        row = self.row("Codex")
+        self.append(row, dict(type="session_meta", payload={"git": {"branch": "main"}}))
+        self.append(row, dict(payload=dict(type="function_call_output",
+                                           output="Switched to a new branch 'feature/cart'")))
+        self.append(row, dict(payload=dict(type="agent_message", message="Try feature/next")))
+        self.assertEqual(inspect_row(row).branches, ("feature/cart", "main"))
+
     def test_codex_tool_and_answer_refresh(self):
         row = self.row("Codex")
         self.assertFalse(inspect_row(row).preview)

@@ -73,6 +73,10 @@ def line(r, width=110):
         suffix = f" {token_label(r.tokens):>6} tok" + suffix
     key = (fit(r.key or "—", keywidth) + " ") if keywidth else ""
     project = fit(Path(r.cwd).name or "/", projectwidth)
+    if r.branches and width >= 90:
+        branch = fit("@" + clean(r.branches[0]), min(30, width // 5)) + " "
+        key += branch
+        project = fit(Path(r.cwd).name or "/", min(16, projectwidth))
     titlewidth = width - len(key) - projectwidth - len(suffix) - 2
     if titlewidth < 4:
         suffix = " " + age(time.time() - r.stamp)

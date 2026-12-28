@@ -23,7 +23,7 @@ Uppercase letters mean **Shift** plus the letter. For example, **d** marks a rev
 | `n` / `N` | Start a new agent beside the list / in a new Terminal window |
 | `b` | Hide the side console when the list has focus |
 | `Space` | Preview the latest recorded answer |
-| `v` | Inspect the checkout and recorded test evidence |
+| `v` | View [session branch comparisons](guide.md#agent-context). Inspect the checkout and recorded test evidence |
 | `J` | Open the unique ticket on your configured Jira site |
 | `U` | Open daily token usage across providers |
 | `A` / `!` | Toggle macOS alerts / jump to the latest alert |

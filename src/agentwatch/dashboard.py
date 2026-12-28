@@ -69,6 +69,13 @@ class Dashboard:
             data.refresh()
             data.rows = self.panes.live_rows(data.rows)
             self.insights = {r.identity: inspect_row(r) for r in data.rows}
+            data.rows = [
+                r._replace(branches=tuple(dict.fromkeys(
+                    self.insights[r.identity].branches + r.branches
+                ))[:3])
+                for r in data.rows
+            ]
+            self.panes.update_context(data.rows, self.insights, self.git)
             try:
                 self.prefs = preferences()
             except (OSError, sqlite3.Error) as exc:
@@ -238,10 +245,12 @@ class Dashboard:
         if key in ENTER:
             self.panes.show(row)
             self.following = row.identity
+            self.refresh_at = 0
         elif key == ord("R"):
             self.panes.remote(row)
         elif key == ord("o"):
             self.panes.standalone(row)
+            self.refresh_at = 0
             self.notice = "Terminal opened · close window to detach"
         elif key == ord("d") and row.status == "Review":
             self.reviewed.add(row.revision)
@@ -312,7 +321,7 @@ class Dashboard:
             )
         elif row and key == ord("v"):
             checks = self.insights[row.identity].tests or "Tests unknown"
-            panel(win, "GIT · " + row.cwd, lambda: [checks, *self.git.lines(row.cwd)])
+            panel(win, "GIT · " + row.cwd, lambda: [checks, *self.git.lines(row.cwd, row.branches)])
         elif row and key == ord("e"):
             alias = edit(win, "Local name", self.prefs.aliases.get(row.identity, ""))
             if alias is not None:
