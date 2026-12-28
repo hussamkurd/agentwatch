@@ -333,20 +333,24 @@ class Panes:
         if not self.viewer:
             return False
         tty, name = self.viewer
+        connecting = not closing and time.monotonic() < self.attaching_until
         if private_tmux():
+            # Settle pending launches before taking the live client snapshot.
+            if connecting and tm("show-options", "-gqv", "@aw_pending"):
+                raise ValueError("Agent window is connecting · try again shortly")
+            if not connecting and self.attaching_until:
+                tm("set-option", "-gu", "@aw_pending")
             attached = self._managed_client() == self.viewer
         else:
             attached = f"{tty} {name}" in tm(
                 "list-clients", "-F", "#{client_tty} #{session_name}"
             ).splitlines()
-        if attached:
-            self.attaching_until = 0
-            return True
-        if not closing and time.monotonic() < self.attaching_until:
-            if not private_tmux() or tm("show-options", "-gqv", "@aw_pending"):
+            if connecting and not attached:
                 raise ValueError("Agent window is connecting · try again shortly")
-        self.viewer = None
-        return False
+        self.attaching_until = 0
+        if not attached:
+            self.viewer = None
+        return attached
 
     def close_viewer(self):
         if private_tmux():
