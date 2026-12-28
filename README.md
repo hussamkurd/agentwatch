@@ -37,13 +37,13 @@ Press **t** for [Need Attention](docs/guide.md#need-attention). Press **T** ther
 
 AgentWatch starts in **one window**. Press **Shift+W** to use a second window for agents. Choose a display when prompted. **Enter** then switches the same second window between sessions. Press **Shift+W** again to return to one window.
 
-For a one-time window on a specific display, use **Shift+O**. This leaves the layout unchanged.
+Press **Shift+O** to choose a display and open the selected agent there, or **o** to use a separate window without choosing a display. Click another row or press **Enter** to switch agents in that same window. The choice lasts until **Shift+W** or dashboard exit.
 
-In one-window mode, **Enter** opens the selected session beside the list. **o** opens it in its own Terminal window. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
+In one-window mode, **Enter** opens the selected session beside the list. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
 
 ![A Codex session with the compact AgentWatch sidebar on the left and a sample console on the right](docs/screenshots/split.png)
 
-Click the sidebar or press **Ctrl+B** then **h** for the full list. Press **q** from the list to return to your shell. Running agents stay in tmux.
+Click the open session’s row or empty sidebar space or press **Ctrl+B** then **h** for the full list. Press **q** from the list to return to your shell. Running agents stay in tmux.
 
 With a compatible SSH helper, [delegate to OpenCode](docs/guide.md#delegate-to-opencode) using **D** for the selected task or **M** for a new one.
 

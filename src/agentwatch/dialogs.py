@@ -68,12 +68,12 @@ def panel(win, title, lines):
             }.get(key, 0)
 
 
-def actions(win, row, pinned, hidden):
+def actions(win, row, pinned, hidden, two_windows=False):
     options = [
-        ("Enter", "Open side pane", 10),
-        ("o", "Open standalone terminal", ord("o")),
-        ("O", "Open on another display", ord("O")),
-        ("W", "Toggle one / two windows", ord("W")),
+        ("Enter", "Switch agent window" if two_windows else "Open side pane", 10),
+        ("o", "Use separate window for all agents", ord("o")),
+        ("O", "Choose display for all agents", ord("O")),
+        ("W", "Return to side pane" if two_windows else "Use two windows", ord("W")),
         ("Space", "Preview last response", 32),
         ("D", "Delegate this task", ord("D")),
         ("R", "Remote control", ord("R")),
@@ -178,7 +178,7 @@ def help_screen(win):
             "",
             "4 · Start and resume",
             "W toggle one / two windows · default one",
-            "O choose display · keep monitoring here",
+            "O choose display for all agents · click or Enter to switch",
             "Enter open · o window · n new agent · N new window · R remote",
             "D delegate this task · M new job · r refresh · b close side",
             "",

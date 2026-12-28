@@ -50,7 +50,7 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a rea
 
 Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.
 
-**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the side pane. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
+**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the current layout. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
 
 Auto waits when the queue is empty. It never types or approves a request. Switch it off with **T** to choose manually. Searching, leaving the tab or a failed open also turns it off.
 
@@ -74,7 +74,7 @@ Press **a** to include all providers. Press **/**, type `SHOP-28` and press **En
 
 ![Git panel showing feature/storefront and two changed files](screenshots/git.png)
 
-**5. Follow up or finish.** Close the panel and press **Enter** to ask Codex a follow-up. Click the sidebar to return. For extra room use **o** from the list. After reviewing a ready reply, press **d**. This changes your local review state without merging code or changing Jira.
+**5. Follow up or finish.** Close the panel and press **Enter** to ask Codex a follow-up. Click the open session’s row or empty sidebar space to return. For extra room use **o** from the list. After reviewing a ready reply, press **d**. This changes your local review state without merging code or changing Jira.
 
 ![Compact sidebar beside the simulated Codex console](screenshots/split.png)
 
@@ -109,14 +109,14 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 | `D` | Delegate the selected session’s task with its project locked |
 | `M` | Choose a project for a separate new remote job |
 | Enter or click a row | Open that session in the current layout |
-| `o` | Open the selected session in its own Terminal window |
+| `o` | Use a separate Terminal window for the selected and subsequent sessions |
 | `W` | Switch between one window and a reusable second window |
-| `O` | Choose a display for the selected session |
+| `O` | Choose a display for the selected and subsequent sessions |
 | `R` | Start the remote control flow for local Claude or Codex |
 
 **One window is the default on every launch.** Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
 
-Press **Shift+W** again to detach the second window. The agent process stays alive. Press **Enter** to bring the selected conversation beside the list. The one-time commands **o**, **Shift+O** and **Shift+N** do not change this setting.
+Press **Shift+W** again to detach the second window. The agent process stays alive. Press **Enter** to bring the selected conversation beside the list. Both **o** and **Shift+O** enable two windows immediately. Click another agent’s name or press **Enter** to switch that window to the new conversation. Press **m** to see the current Enter action and change the layout. **Shift+N** opens an independent picker without changing the layout.
 
 To watch the list on one screen and work on another, highlight a session and press **Shift+O**. Pick a display with the arrow keys and press **Enter**. Press **Esc** to cancel. The picker shows usable sizes and coordinates so you can distinguish displays with identical names. It remembers the last successful choice until the dashboard closes.
 
@@ -124,7 +124,7 @@ AgentWatch moves only the newly opened Terminal window. The list stays in place 
 
 Claude is selected first. Use Tab or the left and right arrows to change agent. Search by typing, or enter a folder path. Use the up and down arrows and press Enter to confirm. Escape cancels. Allow macOS Terminal automation when prompted if you want standalone windows.
 
-When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the sidebar or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
+When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the open session’s row or empty sidebar space or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
 
 ## Return to your shell
 
@@ -151,7 +151,7 @@ export AGENTWATCH_JIRA_URL="https://jira.example.org"
 agentwatch
 ```
 
-Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click supported web links in the agent pane to open them in your browser. The first click on the sidebar restores the full list.
+Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click supported web links in the agent pane to open them in your browser. Click another session’s name to switch directly. Click the open session’s row or empty sidebar space to restore the full list.
 
 ## Interpret the evidence
 
@@ -206,7 +206,7 @@ AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `
 | Symptom | What to check |
 | --- | --- |
 | Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **r**. Check the CLI account, log directory and `--hours` setting. |
-| Side pane stays open | Release Control and B before typing lowercase **h**. Click the sidebar, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
+| Side pane stays open | Release Control and B before typing lowercase **h**. Click the open session’s row or empty sidebar space, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
 | **N** or **D** types a letter | The agent has focus. Use **Ctrl+B** then **Shift+N** or **Shift+D** on the private server. |
 | No standalone window | Check macOS Automation permission for the calling app to control Terminal. Verify that the executable still exists at the launch path. |
 | Delegation cannot start | Select a source with a task and valid project directory. Verify the external helper and SSH destination. Use the saved thread if the live pane lacks an ID. |

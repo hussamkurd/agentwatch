@@ -65,6 +65,7 @@ with dashboard():
     assert "12.3K" in press("r")
     press("o")
     assert attach() == command
+    assert "One window" in press("W")
     press("Enter")
     assert tmux("display-message", "-p", "#{pane_id}") == pane
     log = root / "log"
@@ -90,7 +91,7 @@ fi''')
     assert not positions.exists()
     tmux("send-keys", "-t", pane, "draft")
     press("O", "Down", "Enter")
-    assert "W two windows" in wait_for(screen, "Terminal opened on Demo")
+    assert "2 windows" in wait_for(screen, "Terminal opened on Demo")
     assert positions.read_text().strip() == "-1280 -300 0 500"
     assert "draft" in screen(pane)
     append(chat, id="789", type="gemini", tokens=dict(total=23456))
@@ -103,6 +104,7 @@ fi''')
     assert "Display unavailable" in press("O")
     assert len(positions.read_text().splitlines()) == 4
     assert log.read_text().splitlines() == [f"{root}/gemini --resume {sid}"]
+    assert "One window" in press("W")
     press("Enter")
     assert tmux("display-message", "-p", "#{pane_id}") == pane
     assert "draft" in screen(pane)

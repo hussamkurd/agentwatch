@@ -283,12 +283,12 @@ class Panes:
             raise ValueError("Restart agentwatch in tmux to split")
         return tm("display-message", "-p", "-t", self.home, "#{window_active} #{pane_active}") == "1 1"
 
-    def hide_side(self):
+    def hide_side(self, identity=None):
         if not self.home or not self.opened:
             return False
         visible = tm("list-panes", "-t", self.home, "-F", "#{pane_id}").splitlines()
-        for pane in self.opened.values():
-            if pane in visible:
+        for key, pane in self.opened.items():
+            if pane in visible and (identity is None or key[:2] == identity):
                 tm("break-pane", "-d", "-s", pane)
                 tm("select-pane", "-t", self.home)
                 return True

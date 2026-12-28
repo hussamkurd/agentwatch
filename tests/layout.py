@@ -13,11 +13,14 @@ for name in ("First", "Second"):
         pid=os.getpid(), sessionId=str(uuid.uuid4()), kind="interactive",
         status="waiting", cwd=str(root), name=name,
     )
-stub("osascript", '''if [ "$1" = "-l" ]; then echo '[]'; exit; fi
+stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[11,"Left",0,0,900,600],[22,"Right",900,0,1800,600]]'; exit; fi
 echo "$3" >> "$HOME/requests"
-echo "opened $(cat "$HOME/tty")"''')
+echo "placed $(cat "$HOME/tty")"''')
 
 with dashboard():
+    # Send the mouse protocol requested by curses inside this tmux pane.
+    sgr = tmux("display-message", "-p", "#{mouse_sgr_flag}") == "1"
+    click_second = "\033[<0;25;4M" if sgr else "\033[M" + bytes((32, 32 + 25, 32 + 4)).decode()
     assert "W two windows" in screen()
     press("Enter")
     first = tmux("display-message", "-p", "#{pane_id}")
@@ -29,15 +32,14 @@ with dashboard():
         wait_for(lambda: "ready" if (root / "requests").exists() else "", "ready")
         os.execl("/bin/zsh", "zsh", "-fc", (root / "requests").read_text().strip())
     try:
-        assert "2 windows" in press("W")
-        press("Enter")
+        assert "2 windows" in press("m", "O", "Down", "Enter")
 
         def viewer():
             return tmux("list-clients", "-F", "#{pane_id}")
 
         wait_for(viewer, first)
         assert tmux("list-panes", "-t", "%0", "-F", "#{pane_id}") == "%0"
-        press("Down", "Enter")
+        press(click_second)
         second = viewer()
         assert second and first != second, (first, second, screen())
         assert len((root / "launches").read_text().splitlines()) == 2
@@ -51,6 +53,10 @@ with dashboard():
         panes = tmux("list-panes", "-t", "%0", "-f", "#{pane_active}", "-F", "#{pane_id}")
         assert panes == first, (panes, first, screen(), tmux("list-panes", "-a"))
         assert "unfinished" in screen(first)
+        press(click_second)
+        assert tmux("display-message", "-p", "#{pane_id}") == second, screen()
+        assert "2 windows" in press("W", "Enter")
+        assert "One window" in press("W")
     finally:
         os.close(fd)
         os.waitpid(pid, 0)

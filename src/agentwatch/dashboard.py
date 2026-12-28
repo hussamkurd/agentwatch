@@ -186,9 +186,13 @@ class Dashboard:
             return None
         if not button & curses.BUTTON1_PRESSED:
             return None
-        if self.panes.hide_side() or y not in self.hits:
+        if y not in self.hits:
+            self.panes.hide_side()
             return None
-        self.pos, end = self.hits[y]
+        pos, end = self.hits[y]
+        if not self.two_windows and self.panes.hide_side(self.view[pos].identity):
+            return None
+        self.pos = pos
         self.selected = self.view[self.pos].identity
         return ord("J") if 4 <= x < end else 10
 
@@ -270,36 +274,47 @@ class Dashboard:
         self.two_windows = True
         self.notice = "Two windows · Enter opens or switches the agent window"
 
+    def open_window(self, win, row, choose):
+        target = self.viewer_display
+        destination = None
+        if choose:
+            screens = displays()
+            if len(screens) > 1:
+                target = choose_display(win, row, screens, self.display)
+                if target is None:
+                    return False
+                destination = displays().get(target)
+            if not destination:
+                target = None
+            if target != self.viewer_display:
+                self.panes.close_viewer()
+            bounds = destination[1] if destination else None
+        else:
+            bounds = self.viewer_bounds()
+        placed = self.panes.standalone(row, bounds=bounds, shared=True)
+        self.two_windows = True
+        self.viewer_display = target
+        self.panes.hide_side()
+        if destination and placed:
+            self.display = target
+            self.notice = "Terminal opened on " + destination[0]
+        elif choose:
+            self.notice = "Display unavailable · using a separate window"
+        else:
+            self.notice = "Agent window active · W returns to side pane"
+        return True
+
     def activate(self, key, row, win=None):
-        if key in ENTER:
-            if self.two_windows:
-                self.panes.standalone(row, bounds=self.viewer_bounds(), shared=True)
+        if key in ENTER or key in (ord("o"), ord("O")):
+            if self.two_windows or key not in ENTER:
+                if not self.open_window(win, row, key == ord("O")):
+                    return
             else:
                 self.panes.show(row)
             self.following = row.identity
             self.refresh_at = 0
         elif key == ord("R"):
             self.panes.remote(row)
-        elif key == ord("O"):
-            screens = displays()
-            target = None
-            if len(screens) > 1:
-                target = choose_display(win, row, screens, self.display)
-                if target is None:
-                    return
-                screens = displays()
-            destination = screens.get(target) if len(screens) > 1 else None
-            placed = self.panes.standalone(row, bounds=destination[1] if destination else None)
-            self.refresh_at = 0
-            if destination and placed:
-                self.display = target
-                self.notice = "Terminal opened on " + destination[0]
-            else:
-                self.notice = "Display unavailable · opened a regular Terminal window"
-        elif key == ord("o"):
-            self.panes.standalone(row)
-            self.refresh_at = 0
-            self.notice = "Terminal opened · close window to detach"
         elif key == ord("d") and row.status == "Review":
             self.reviewed.add(row.revision)
             self.selected = None
@@ -324,7 +339,7 @@ class Dashboard:
             if not row:
                 self.notice = "Select a session for actions"
                 return
-            key = actions(win, row, row.identity in self.prefs.pins, self.hidden)
+            key = actions(win, row, row.identity in self.prefs.pins, self.hidden, self.two_windows)
             if key is None:
                 return
         page = max(1, win.getmaxyx()[0] - 7)

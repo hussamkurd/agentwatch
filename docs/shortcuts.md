@@ -22,7 +22,7 @@ AgentWatch currently targets **macOS**. The computer running AgentWatch determin
 | --- | --- | --- | --- |
 | Confirm selection | `Return` | `Enter` | `Enter` |
 | Change layout | `⇧ W` | `Shift+W` | `Shift+W` |
-| Choose a display once | `⇧ O` | `Shift+O` | `Shift+O` |
+| Choose the agent display | `⇧ O` | `Shift+O` | `Shift+O` |
 | Return from the side pane | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
 | Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
 | Move one page | `Page Up` / `Page Down` or `Fn+↑` / `Fn+↓` | `Page Up` / `Page Down` | `Page Up` / `Page Down` |
@@ -38,14 +38,14 @@ Use these keys with focus in the list. Two windows can share one physical screen
 | --- | --- |
 | `Enter` | Open the selection beside the list by default. In two-window mode, switch the reusable agent window to this conversation. |
 | `Shift+W` | Toggle one or two windows for this run. Choose a screen if prompted. Press Enter to open an agent. Toggle back to detach the second window, then press Enter to resume beside the list. |
-| `o` | Open a separate Terminal window once. |
-| `Shift+O` | Choose the display for a one-time window. With one screen, this opens a regular window. |
+| `o` | Open or reuse a separate Terminal window for this and subsequent sessions. |
+| `Shift+O` | Choose a display for this and subsequent agents. With one screen, use a separate window on it. |
 | `n` | Start an agent in the current layout. |
 | `Shift+N` | Open a separate Terminal window and choose a new agent there. |
 | `b` | Hide the side pane from the list. |
 | `q` | Quit the dashboard. Managed agent processes stay in tmux. |
 
-The one-time commands leave the layout setting unchanged. Closing a standalone window detaches its client. Exiting the agent itself ends the process.
+Press **m** to see the current Enter action and layout options. After **o** or **Shift+O**, clicking another row or pressing **Enter** switches the same window. **Shift+W** returns to the side pane. **Shift+N** leaves the layout unchanged. Closing a standalone window detaches its client. Exiting the agent itself ends the process.
 
 ## 3. Navigation and search
 
@@ -121,7 +121,7 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 
 | Input | Action |
 | --- | --- |
-| Click the sidebar | Restore the full list. |
+| Click the open session’s row or empty sidebar space | Restore the full list. |
 | Click a ticket / elsewhere on a row | Open Jira / open the session in the current layout. |
 | Click a supported web link | Open the link from a managed agent pane. |
 | `agentwatch --help` | Show public command options. |
