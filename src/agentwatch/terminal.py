@@ -530,26 +530,21 @@ def mouse_setup():
     # These settings apply only to the private AgentWatch server.
     tm("set-option", "-g", "mouse", "on")
     tm("set-option", "-g", "word-separators", " ")
-    forward = "select-pane -t = ; send-keys -M"
+    tm("set-option", "-s", "copy-command", "/usr/bin/pbcopy")
+    tm("bind-key", "-n", "MouseDown1Pane", "if-shell", "-F", "-t", "=", "#{@aw_home}",
+       "select-pane -t = ; send-keys -M", "select-pane -t =")
+    # tmux ends a drag with MouseDragEnd rather than MouseUp.
+    tm("bind-key", "-n", "MouseDrag1Pane", "if-shell", "-F", "-t", "=",
+       "#{||:#{@aw_home},#{pane_in_mode}}", "send-keys -M", "copy-mode -M")
     # Only the tmux pane ID reaches the shell. Read the URL as data.
     cmd = shlex.join([sys.executable, EXECUTABLE, "--open-pane-link"]) + " #{pane_id}"
 
-    def link(var):
-        return 'set-option -pF -t = @aw_link "#{' + var + '}" ; run-shell -b ' + shlex.quote(cmd)
-
+    url = "#{?mouse_hyperlink,#{mouse_hyperlink},#{mouse_word}}"
     tm(
-        "bind-key",
-        "-n",
-        "MouseDown1Pane",
-        "if-shell",
-        "-F",
-        "#{m/ri:^https?://,#{mouse_hyperlink}}",
-        link("mouse_hyperlink"),
-        'if-shell -F "#{m/ri:^https?://,#{mouse_word}}" { '
-        + link("mouse_word")
-        + " } { "
-        + forward
-        + " }",
+        "bind-key", "-n", "MouseUp1Pane", "if-shell", "-F", "-t", "=",
+        "#{@aw_home}", "send-keys -M",
+        'if-shell -F "#{m/ri:^https?://,' + url + '}" { '
+        'set-option -pF -t = @aw_link "' + url + '" ; run-shell -b ' + shlex.quote(cmd) + ' }',
     )
 
 

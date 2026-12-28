@@ -24,7 +24,7 @@ def install(root):
                 if name == "agentwatch/alerts.py":
                     data = data.replace(b"/usr/bin/osascript", os.fsencode(root / "osascript"))
                 if name == "agentwatch/terminal.py":
-                    for tool in ("open", "osascript"):
+                    for tool in ("open", "osascript", "pbcopy"):
                         path = f"/usr/bin/{tool}".encode()
                         if path not in data:
                             raise RuntimeError(f"Cannot stub {path!r}")
@@ -39,7 +39,7 @@ def run(suite):
         root = Path(directory)
         (root / "sessions").mkdir()
         (root / "tmux").symlink_to(shutil.which("tmux"))
-        for name in ("codex", "claude", "gemini", "open", "osascript"):
+        for name in ("codex", "claude", "gemini", "open", "osascript", "pbcopy"):
             stub = root / name
             stub.write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/unexpected"\nexit 1\n')
             stub.chmod(0o755)

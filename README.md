@@ -43,6 +43,8 @@ In one-window mode, **Enter** opens the selected session beside the list. A live
 
 ![A Codex session with the compact AgentWatch sidebar on the left and a sample console on the right](docs/screenshots/split.png)
 
+[Drag to copy](docs/guide.md#copy-agent-output) in either agent window. Click a web link to open it in your browser.
+
 Click the open session’s row or empty sidebar space or press **Ctrl+B** then **h** for the full list. Press **q** from the list to return to your shell. Running agents stay in tmux.
 
 With a compatible SSH helper, [delegate to OpenCode](docs/guide.md#delegate-to-opencode) using **D** for the selected task or **M** for a new one.

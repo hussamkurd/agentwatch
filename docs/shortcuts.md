@@ -123,7 +123,8 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 | --- | --- |
 | Click the open session’s row or empty sidebar space | Restore the full list. |
 | Click a ticket / elsewhere on a row | Open Jira / open the session in the current layout. |
-| Click a supported web link | Open the link from a managed agent pane. |
+| Drag across agent output and release | Copy the selection to the macOS clipboard and tmux buffer, even when you start on a link. Paste with `⌘ V` in Terminal. |
+| Click an HTTP or HTTPS link | Open the destination in your browser when you release the button. |
 | `agentwatch --help` | Show public command options. |
 | `agentwatch --once` | Print a snapshot and exit. |
 | `agentwatch --hours 48` | Set the activity window to 48 hours. The default is 24. |

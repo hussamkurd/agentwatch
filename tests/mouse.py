@@ -14,11 +14,15 @@ from functools import partial
 from support import app, append, root, stub, tmux, wait_for
 
 stub("osascript", 'echo "$3" >> "$HOME/attach"')
+stub("pbcopy", 'cat > "$HOME/copied"')
 stub("open", 'echo "$1" >> "$HOME/log"')
 stub(
     "claude",
     r"""printf 'https://example.org/one?a=1&b=2\n\033]8;;https://example.org/two\033\\CLICKME\033]8;;\033\\\n'
-read answer""",
+printf 'ordinary text file:///tmp/example\n\033[?1000h\033[?1006h'
+read -r answer
+echo "$answer" > "$HOME/answer"
+read again""",
 )
 append(
     root / "sessions/1.json",
@@ -63,8 +67,18 @@ try:
     wait_for(lambda: log.read_text() if log.exists() else "", "DEMO-1234")
     click(25, 3)
     agent = active()
-    assert agent != "%0"
+    assert agent != "%0", private("capture-pane", "-p")
     wait_for(lambda: private("capture-pane", "-p"), "CLICKME")
+    copied = root / "copied"
+    assert private("display-message", "-p", "#{mouse_any_flag}") == "1"
+    send(b"\033[<0;41;1M")
+    assert len(log.read_text().splitlines()) == 1
+    send(b"\033[<32;46;1M\033[<0;46;1m")
+    assert copied.read_bytes() == b"https"
+    assert private("show-buffer") == "https"
+    click(43, 3)
+    click(60, 3)
+    assert len(log.read_text().splitlines()) == 1
     click(43, 1)
     wait_for(log.read_text, "https://example.org/one")
     click(43, 2)
@@ -108,6 +122,16 @@ try:
     send(b"b")
     assert private("list-panes", "-F", "#{pane_id}") == "%0"
     assert agent in private("list-panes", "-s", "-F", "#{pane_id}").splitlines()
+    send(b"o")
+    name = shlex.split((root / "attach").read_text())[-1][1:]
+    private("switch-client", "-t", name)
+    assert active() == agent
+    send(b"\033[<0;1;3M\033[<32;14;3M\033[<0;14;3m")
+    assert copied.read_bytes() == b"ordinary text"
+    click(3, 2)
+    assert log.read_text().splitlines()[3:] == ["https://example.org/two"]
+    send(b"hello\r")
+    assert (root / "answer").read_text() == "hello\n"
 finally:
     try:
         private("kill-server")

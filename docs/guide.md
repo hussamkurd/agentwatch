@@ -148,6 +148,12 @@ Only tagged panes on the private server can be recovered. An older untagged serv
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
 - Use d to mark the displayed revision reviewed until the dashboard closes. Use x to hide a row, X to hide its visible section, H to view hidden rows and x again to restore. Use u to undo the last visibility change. These actions leave the conversation and running agent alone.
 
+### Copy agent output
+
+In the side pane or separate agent window, drag across the text and release to copy it. Paste with **Command+V** in macOS Terminal. The selection also remains in the tmux paste buffer. Selecting a link copies its displayed text. Click without dragging to open an HTTP or HTTPS link, including a labeled hyperlink.
+
+Start AgentWatch outside tmux for these gestures. Its private server reserves the primary mouse button for selection and links, including when the agent requests mouse input. Use the keyboard for agent controls. If you launch inside your own tmux session, your existing mouse and clipboard bindings apply.
+
 ### Jira and links
 
 Set your own Jira site before launching. Use the site base URL without a ticket path.
@@ -157,7 +163,7 @@ export AGENTWATCH_JIRA_URL="https://jira.example.org"
 agentwatch
 ```
 
-Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click supported web links in the agent pane to open them in your browser. Click another session’s name to switch directly. Click the open session’s row or empty sidebar space to restore the full list.
+Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click another session’s name to switch directly. Click the open session’s row or empty sidebar space to restore the full list.
 
 ## Interpret the evidence
 
