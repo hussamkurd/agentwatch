@@ -14,6 +14,7 @@ for name in ("First", "Second"):
         status="waiting", cwd=str(root), name=name,
     )
 stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[11,"Left",0,0,900,600],[22,"Right",900,0,1800,600]]'; exit; fi
+case "$3" in /dev/*) echo "$3" >> "$HOME/focus"; [ ! -f "$HOME/deny" ] || exit 1; echo focused; exit;; esac
 echo "$3" >> "$HOME/requests"
 echo "placed $(cat "$HOME/tty")"''')
 
@@ -43,7 +44,15 @@ with dashboard():
         second = viewer()
         assert second and first != second, (first, second, screen())
         assert len((root / "launches").read_text().splitlines()) == 2
-        press("Down", "Enter")
+        target = (root / "tty").read_text()
+        assert (root / "focus").read_text().splitlines() == [target] * 2
+        press("Down", "r")
+        assert (root / "focus").read_text().splitlines() == [target] * 2
+        press("Enter")
+        press("Enter")
+        assert (root / "focus").read_text().splitlines() == [target] * 4
+        (root / "deny").touch()
+        assert "Could not confirm keyboard focus" in press("Enter")
         assert viewer() == first
         assert "unfinished" in screen(first)
         assert len((root / "requests").read_text().splitlines()) == 1

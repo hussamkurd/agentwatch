@@ -297,7 +297,9 @@ class Dashboard:
         self.two_windows = True
         self.viewer_display = target
         self.panes.hide_side()
-        if destination and placed:
+        if placed is None:
+            self.notice = "Could not confirm keyboard focus · click the agent window to type"
+        elif destination and placed:
             self.display = target
             self.notice = "Terminal opened on " + destination[0]
         elif choose:

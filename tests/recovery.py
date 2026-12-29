@@ -163,6 +163,7 @@ try:
         assert not any(line.startswith(side + " ") for line in replacement.splitlines())
         quit_dashboard(current)
     stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[1,"Left",0,0,800,600],[2,"Right",800,0,1600,600]]'; exit; fi
+case "$3" in /dev/*) echo "$3" >> "$HOME/focus"; echo focused; exit;; esac
 echo "$3" >> "$HOME/attach"
 echo "$4 $5 $6 $7" >> "$HOME/positions"
 echo "placed $(cat "$HOME/tty")"''')
@@ -178,6 +179,7 @@ echo "placed $(cat "$HOME/tty")"''')
             with launch() as read:
                 wait_for(read, b"2 windows")
                 current = home()
+                assert (root / "focus").read_text().splitlines() == [(root / "tty").read_text()]
                 private("send-keys", "-t", current, "r", "l", "Enter")
                 wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
                 private("send-keys", "-t", current, "g", "Enter")

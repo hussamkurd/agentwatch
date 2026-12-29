@@ -106,6 +106,39 @@ TERMINAL_SCRIPT = """on run argv
 end run"""
 
 
+FOCUS_SCRIPT = """on run argv
+    set targetTTY to item 1 of argv
+    tell application "Terminal"
+        repeat with candidate in windows
+            repeat with agentTab in tabs of candidate
+                if tty of agentTab is targetTTY then
+                    if miniaturized of candidate then set miniaturized of candidate to false
+                    set selected of agentTab to true
+                    set frontmost of candidate to true
+                    activate
+                    repeat 8 times
+                        if frontmost and (tty of selected tab of front window is targetTTY) then return "focused"
+                        delay 0.05
+                    end repeat
+                    return "unfocused"
+                end if
+            end repeat
+        end repeat
+    end tell
+end run"""
+
+
+def focus_terminal(tty):
+    try:
+        result = subprocess.run(
+            ["/usr/bin/osascript", "-e", FOCUS_SCRIPT, tty],
+            capture_output=True, text=True, timeout=3,
+        )
+        return result.returncode == 0 and result.stdout.strip() == "focused"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def terminal(name, bounds=None, shared=False):
     socket = tm("display-message", "-p", "#{socket_path}")
     # zsh expands unquoted =name as an executable lookup before tmux sees it.
@@ -370,11 +403,14 @@ class Panes:
             if previous != name:
                 tm("switch-client", "-c", tty, "-t", "=" + name)
                 self._set_viewer(tty, name)
-            return True
-        placed, tty = terminal(name, bounds, shared)
-        if shared and tty.startswith("/dev/"):
-            self._set_viewer(tty, name)
-            self.attaching_until = time.monotonic() + 3
+            placed = True
+        else:
+            placed, tty = terminal(name, bounds, shared)
+            if shared and tty.startswith("/dev/"):
+                self._set_viewer(tty, name)
+                self.attaching_until = time.monotonic() + 3
+        if shared and tty.startswith("/dev/") and not focus_terminal(tty):
+            return None
         return placed
 
     def standalone(self, row, argv=None, bounds=None, shared=False):
