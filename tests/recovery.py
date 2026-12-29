@@ -167,6 +167,7 @@ case "$3" in /dev/*) echo "$3" >> "$HOME/focus"; echo focused; exit;; esac
 echo "$3" >> "$HOME/attach"
 echo "$4 $5 $6 $7" >> "$HOME/positions"
 echo "placed $(cat "$HOME/tty")"''')
+    private("set-environment", "-g", "TERM_PROGRAM", "Apple_Terminal")
     with launch() as first_read:
         wait_for(first_read, b"AGENTWATCH")
         first = home()
@@ -176,6 +177,7 @@ echo "placed $(cat "$HOME/tty")"''')
             original = sorted(panes().splitlines())
             private("send-keys", "-t", first, "q")
             wait_for(lambda: str(not home()), "True")
+            wait_for(lambda: str("dashboard-" not in private("list-clients", "-F", "#{session_name}")), "True")
             with launch() as read:
                 wait_for(read, b"2 windows")
                 current = home()
@@ -192,8 +194,12 @@ echo "placed $(cat "$HOME/tty")"''')
                     assert viewer() == live
                     assert (root / "positions").read_text().splitlines() == ["800 0 1600 600"] * 2
                 wait_for(lambda: str(not viewer()), "True")
-                private("send-keys", "-t", current, "W", "Enter")
+                private("send-keys", "-t", current, "W")
                 wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), live)
+                host = private("list-clients", "-t", current, "-F", "#{client_tty}")
+                assert host.startswith("/dev/")
+                wait_for(lambda: (root / "focus").read_text().splitlines()[-1], host)
+                assert private("display-message", "-p", "-t", live, "#{pane_active}") == "1"
                 assert "unfinished" in private("capture-pane", "-p", "-t", live)
                 private("select-pane", "-t", current)
                 (root / "attach").write_text("")
@@ -204,15 +210,27 @@ echo "placed $(cat "$HOME/tty")"''')
                 with launch(f"({late}) && echo cancelled") as delayed:
                     wait_for(delayed, b"cancelled")
                 assert not viewer()
-                session = private("display-message", "-p", "-t", live, "#{session_name}")
+                assert private("display-message", "-p", "-t", live, "#{pane_active}") == "1"
+                private("select-pane", "-t", current)
+                session = "aw-11111111111111"
+                independent = private("new-session", "-ds", session, "-P", "-F", "#{pane_id}", "sleep 60")
                 with launch(f"exec tmux -L agentwatch-live attach-session -t {session}"):
-                    wait_for(viewer, live)
+                    wait_for(viewer, independent)
                     private("send-keys", "-t", current, "W", "Enter")
                     wait_for(screen, "Two windows")
                     private("send-keys", "-t", current, "W")
                     wait_for(screen, "One window")
-                    assert viewer() == live
+                    assert viewer() == independent
                 wait_for(lambda: str(not viewer()), "True")
+                private("send-keys", "-t", current, "W", "Enter")
+                wait_for(screen, "Two windows")
+                with managed(current, "n", "Enter"):
+                    created = viewer()
+                    assert created != live
+                    wait_for(lambda: (root / "focus").read_text().splitlines()[-1], (root / "tty").read_text())
+                    private("send-keys", "-t", current, "W")
+                    wait_for(lambda: private("list-panes", "-t", current, "-f", "#{pane_active}", "-F", "#{pane_id}"), created)
+                    wait_for(lambda: (root / "focus").read_text().splitlines()[-1], host)
                 quit_dashboard(current)
 finally:
     private("kill-server")

@@ -13,7 +13,7 @@ from .mini import delegate_form, mini_wait
 from .model import DELEGATES, PROVIDERS
 from .picker import picker
 from .sessions import Sessions
-from .terminal import launch, new_command, new_id, open_link, tag_agent, tm
+from .terminal import focus_host, launch, new_command, new_id, open_link, tag_agent, tm
 from .view import line, marker, sections, visible_rows
 
 
@@ -50,6 +50,7 @@ def window_picker(sid, current, hours, hidden):
         os.chdir(cwd)
         os.environ["PWD"] = os.getcwd()
         tag_agent(os.environ["TMUX_PANE"], (app, new_id(app, sid)), cwd)
+        focus_host(os.environ["TMUX_PANE"], picker=True)
         os.execv(argv[0], argv)
 
 

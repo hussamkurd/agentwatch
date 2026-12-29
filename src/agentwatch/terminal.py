@@ -139,6 +139,17 @@ def focus_terminal(tty):
         return False
 
 
+def focus_host(pane, *, picker=False):
+    # A tmux pane can be visible in several clients. Only raise a unique host.
+    try:
+        if not picker and tm("display-message", "-p", "-t", pane, "#{TERM_PROGRAM}") != "Apple_Terminal":
+            return True
+        tty = tm("list-clients", "-t", pane, "-F", "#{client_tty}")
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+    return not tty or ("\n" not in tty and focus_terminal(tty))
+
+
 def terminal(name, bounds=None, shared=False):
     socket = tm("display-message", "-p", "#{socket_path}")
     # zsh expands unquoted =name as an executable lookup before tmux sees it.
@@ -202,6 +213,7 @@ def new_id(app, sid):
 class Panes:
     def __init__(self):
         self.viewer = None
+        self.shared_pane = None
         self.attaching_until = 0
         self.contexts = {}
         self.visible = {}
@@ -354,6 +366,7 @@ class Panes:
             tm("set-option", "-gu", "@aw_pending")
             self.viewer = self._managed_client()
         if self.viewer:
+            self.shared_pane = next(p for p, name in self.windows.items() if name == self.viewer[1])
             display = tm("show-options", "-gqv", "@aw_display")
             return True, int(display) if display.isdecimal() else None
         return False, None
@@ -397,7 +410,20 @@ class Panes:
             tm("set-option", "-g", "@aw_target", f"{tty} {name}")
         self.viewer = (tty, name)
 
-    def _attach(self, name, bounds, shared):
+    def return_to_side(self):
+        pane = self.shared_pane
+        self.close_viewer()
+        self.shared_pane = None
+        if not pane or pane not in self.windows:
+            return None
+        layout = _layout("#{pane_id} #{window_id}")
+        if pane not in layout or tm("display-message", "-p", "-t", pane, "#{session_attached}") != "0":
+            return None
+        self._dock(layout, pane)
+        return next((key[:2] for key, value in self.opened.items() if value == pane), None)
+
+    def _attach(self, pane, bounds, shared):
+        name = self.windows[pane]
         if shared and self.viewer_attached():
             tty, previous = self.viewer
             if previous != name:
@@ -409,7 +435,9 @@ class Panes:
             if shared and tty.startswith("/dev/"):
                 self._set_viewer(tty, name)
                 self.attaching_until = time.monotonic() + 3
-        if shared and tty.startswith("/dev/") and not focus_terminal(tty):
+        if shared:
+            self.shared_pane = pane
+        if tty.startswith("/dev/") and not focus_terminal(tty):
             return None
         return placed
 
@@ -424,7 +452,7 @@ class Panes:
         if pane in active:
             previous = self.windows.get(pane)
             if previous and tm("display-message", "-p", "-t", pane, "#{session_name}") == previous:
-                return self._attach(previous, bounds, shared)
+                return self._attach(pane, bounds, shared)
             # Move the live PTY to an independent session, preserving the process.
             empty = tm(*create, "/bin/sleep", "120")
             tm("join-pane", "-d", "-s", pane, "-t", empty)
@@ -441,7 +469,7 @@ class Panes:
             self.opened[key] = pane
         self.windows[pane] = name
         try:
-            return self._attach(name, bounds, shared)
+            return self._attach(pane, bounds, shared)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             if row.app == "New":
                 with suppress(ValueError, OSError, subprocess.TimeoutExpired):
@@ -450,7 +478,7 @@ class Panes:
                         del self.opened[key], self.windows[pane]
             raise
 
-    def delegation_source(self, rows, selected):
+    def active_source(self, rows, selected):
         active = tm("list-panes", "-t", self.home, "-f", "#{pane_active}", "-F", "#{pane_id}")
         if active == self.home:
             return selected
@@ -461,7 +489,7 @@ class Panes:
                 or self.opened.get(row.identity + ("remote",)) == active
             ):
                 return row
-        raise ValueError("Session unavailable · select it in the list to delegate")
+        raise ValueError("Session unavailable · select it in the list")
 
     def delegate(self, app, cwd, title, source=None):
         row = Row(app, "Working", time.time(), cwd, "Delegate", str(uuid.uuid4()), "")
@@ -481,14 +509,16 @@ class Panes:
         sid = str(uuid.uuid4())
         row = Row(app, "Working", time.time(), cwd, "New agent", new_id(app, sid), "")
         if shared:
-            self.standalone(row, new_command(app, sid), bounds, shared=True)
+            focused = self.standalone(row, new_command(app, sid), bounds, shared=True) is not None
         else:
             self.show(row, new_command(app, sid))
+            focused = focus_host(self.home)
+        return row.identity, focused
 
     def new_window(self, current, hours, hidden):
         sid = str(uuid.uuid4())
         row = Row("New", "Idle", time.time(), os.getcwd(), "Project picker", sid, "")
-        self.standalone(
+        return self.standalone(
             row,
             [
                 sys.executable,
@@ -533,6 +563,10 @@ class Panes:
                 raise ValueError("Folder unavailable: " + row.cwd)
             if argv is None:
                 argv = command(row)
+        self._dock(layout, target, row, key, argv)
+
+    def _dock(self, layout, target, row=None, key=None, argv=None):
+        window = layout[self.home]
         for pane in self.opened.values():
             if layout.get(pane) == window:
                 tm("break-pane", "-d", "-s", pane)
@@ -540,8 +574,8 @@ class Panes:
         side = min(52, max(26, round(width * 0.30)))
         size = str(max(12, width - side - 1))
         if target in layout:
-            self.windows.pop(target, None)
             tm("join-pane", "-h", "-l", size, "-s", target, "-t", self.home)
+            self.windows.pop(target, None)
         else:
             # Separate argv entries keep shell syntax out of the command.
             target = tm(
@@ -729,15 +763,13 @@ def launch(hours, private_server, dashboard):
                 home,
             )
         # Keep unprefixed letters available to the agent's prompt.
-        tm(
-            "bind-key",
-            "D",
-            "if-shell",
-            "-F",
-            "#{==:#{window_id}," + window + "}",
-            f"send-keys -t {home} F12",
-            'display-message "Select this session in the AgentWatch list to delegate"',
-        )
+        for key, action in (("D", "F12"), ("O", "F11")):
+            tm(
+                "bind-key", key, "if-shell", "-F",
+                "#{==:#{window_id}," + window + "}",
+                f"send-keys -t {home} {action}",
+                'display-message "Select this session in the AgentWatch list"',
+            )
         for key in ("N", "q"):
             tm(
                 "bind-key",

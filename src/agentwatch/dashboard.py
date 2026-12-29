@@ -24,13 +24,14 @@ from .state import (
     set_alias,
     set_pin,
 )
-from .terminal import Panes, displays, open_link
+from .terminal import Panes, displays, focus_host, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
 FILTERS = ["All", "Codex", "Claude", "Gemini", "Antigravity", "Mini", ATTENTION, *GROUPS]
 FILTER_KEYS = {ord(k): v for k, v in zip("aclgi", FILTERS)}
 FILTER_KEYS[ord("t")] = ATTENTION
+FOCUS_WARNING = "Could not confirm keyboard focus · click the agent window to type"
 NEW_KEYS = {
     ord("n"): "NEW SIDE",
     ord("N"): "NEW WINDOW",
@@ -148,7 +149,7 @@ class Dashboard:
         if self.view and self.panes.dashboard_active():
             if self.two_windows and self.panes.viewer_attached():
                 return
-            self.activate(10, self.view[self.pos])
+            self.activate(10, self.view[self.pos], automatic=True)
 
     def search(self, win):
         self.auto = False
@@ -238,8 +239,8 @@ class Dashboard:
                 self.panes.delegate(choice[0], row.cwd, task(row), row)
             return
         if key == ord("N"):
-            self.panes.new_window(current, self.sessions.hours, self.hidden)
-            self.notice = "New Terminal · pick your agent and project there"
+            opened = self.panes.new_window(current, self.sessions.hours, self.hidden)
+            self.notice = "New Terminal · pick your agent and project there" if opened is not None else FOCUS_WARNING
             return
         choice = picker(win, self.rows, current, NEW_KEYS[key])
         self.refresh_at = 0
@@ -248,7 +249,11 @@ class Dashboard:
         if key == ord("M"):
             self.panes.delegate(*choice, "")
         else:
-            self.panes.new(*choice, shared=self.two_windows, bounds=self.viewer_bounds())
+            self.selected, focused = self.panes.new(
+                *choice, shared=self.two_windows, bounds=self.viewer_bounds()
+            )
+            if not focused:
+                self.notice = FOCUS_WARNING
 
     def viewer_bounds(self):
         if self.two_windows and self.viewer_display is not None and not self.panes.viewer_attached():
@@ -258,10 +263,16 @@ class Dashboard:
 
     def toggle_windows(self, win, row):
         if self.two_windows:
-            self.panes.close_viewer()
+            identity = self.panes.return_to_side()
             self.viewer_display = None
             self.two_windows = False
+            self.refresh_at = 0
             self.notice = "One window · Enter opens beside the list"
+            if identity:
+                self.selected = self.following = identity
+                self.notice = "One window · agent beside the list"
+                if not focus_host(self.panes.home):
+                    self.notice = FOCUS_WARNING
             return
         screens = displays()
         if len(screens) > 1:
@@ -298,7 +309,7 @@ class Dashboard:
         self.viewer_display = target
         self.panes.hide_side()
         if placed is None:
-            self.notice = "Could not confirm keyboard focus · click the agent window to type"
+            self.notice = FOCUS_WARNING
         elif destination and placed:
             self.display = target
             self.notice = "Terminal opened on " + destination[0]
@@ -308,13 +319,15 @@ class Dashboard:
             self.notice = "Agent window active · W returns to side pane"
         return True
 
-    def activate(self, key, row, win=None):
+    def activate(self, key, row, win=None, *, automatic=False):
         if key in ENTER or key in (ord("o"), ord("O")):
             if self.two_windows or key not in ENTER:
                 if not self.open_window(win, row, key == ord("O")):
                     return
             else:
                 self.panes.show(row)
+                if not automatic and not focus_host(self.panes.home):
+                    self.notice = FOCUS_WARNING
             self.following = row.identity
             self.refresh_at = 0
         elif key == ord("R"):
@@ -415,9 +428,12 @@ class Dashboard:
                 self.notice = "x restore · X section · H back"
         elif key in (ord("x"), ord("X"), ord("u")):
             self.visibility(key)
-        elif key == curses.KEY_F12:
-            source = self.panes.delegation_source(self.sessions.rows, row)
-            self.create(win, ord("D"), source)
+        elif key in (curses.KEY_F11, curses.KEY_F12):
+            source = self.panes.active_source(self.sessions.rows, row)
+            if key == curses.KEY_F12:
+                self.create(win, ord("D"), source)
+            elif source:
+                self.activate(ord("O"), source, win)
         elif key in NEW_KEYS or key == ord("D"):
             self.create(win, key, row)
         elif key == ord("r"):

@@ -35,7 +35,7 @@ See the [agent context](docs/guide.md#agent-context) below each open console for
 
 Press **t** for [Need Attention](docs/guide.md#need-attention). Press **T** there to open the next pending session automatically after handling the current one and returning to the list.
 
-AgentWatch starts in **one window** unless it reconnects to a shared agent window you left open. Press **Shift+W** to use a second window for agents. Choose a display when prompted. **Enter** then switches the same second window between sessions. Press **Shift+W** again to return to one window.
+AgentWatch starts in **one window** unless it reconnects to a shared agent window you left open. Press **Shift+W** to use a second window for agents. Choose a display when prompted. **Enter** then switches the same second window between sessions. Press **Shift+W** again to move the active agent beside the list and resume typing immediately.
 
 Press **Shift+O** to choose a display and open the selected agent there, or **o** to use a separate window without choosing a display. Click another row or press **Enter** to switch agents in that same window. The display choice survives a dashboard restart when the shared window stays open.
 

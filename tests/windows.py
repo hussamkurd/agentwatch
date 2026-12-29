@@ -66,7 +66,6 @@ with dashboard():
     press("o")
     assert attach() == command
     assert "One window" in press("W")
-    press("Enter")
     assert tmux("display-message", "-p", "#{pane_id}") == pane
     log = root / "log"
     assert log.read_text().splitlines() == [f"{root}/gemini --resume {sid}"]
@@ -105,7 +104,6 @@ fi''')
     assert len(positions.read_text().splitlines()) == 4
     assert log.read_text().splitlines() == [f"{root}/gemini --resume {sid}"]
     assert "One window" in press("W")
-    press("Enter")
     assert tmux("display-message", "-p", "#{pane_id}") == pane
     assert "draft" in screen(pane)
 

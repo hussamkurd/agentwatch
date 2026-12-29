@@ -37,7 +37,7 @@ Use these keys with focus in the list. Two windows can share one physical screen
 | Key | Action |
 | --- | --- |
 | `Enter` | Open the selection beside the list by default. In two-window mode, switch the reusable agent window to this conversation. |
-| `Shift+W` | Toggle one or two windows for this run. Choose a screen if prompted. Press Enter to open an agent. Toggle back to detach the second window, then press Enter to resume beside the list. |
+| `Shift+W` | Toggle one or two windows for this run. Choose a screen if prompted. Press Enter to open an agent. Toggle back to move the open agent beside the list and focus it immediately. |
 | `o` | Open or reuse a separate Terminal window for this and subsequent sessions. |
 | `Shift+O` | Choose a display for this and subsequent agents. With one screen, use a separate window on it. |
 | `n` | Start an agent in the current layout. |
@@ -92,6 +92,7 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 | Sequence | Action |
 | --- | --- |
 | `Ctrl+B` then `h` or `Shift+H` | Hide the side pane and expand the dashboard. |
+| `Ctrl+B` then `Shift+O` | Move the active side conversation to the chosen display and focus it. |
 | `Ctrl+B` then `Shift+N` | Open the new-agent picker in Terminal. |
 | `Ctrl+B` then `Shift+D` | Delegate from the active side session. |
 | `Ctrl+B` then `q` | Return to the original shell. |

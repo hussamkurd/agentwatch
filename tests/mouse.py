@@ -13,7 +13,8 @@ from functools import partial
 
 from support import app, append, root, stub, tmux, wait_for
 
-stub("osascript", 'echo "$3" >> "$HOME/attach"')
+stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[1,"A",0,0,900,600],[2,"B",900,0,1800,600]]'; exit; fi
+echo "$3" >> "$HOME/attach"''')
 stub("pbcopy", 'cat > "$HOME/copied"')
 stub("open", 'echo "$1" >> "$HOME/log"')
 stub(
@@ -122,7 +123,12 @@ try:
     send(b"b")
     assert private("list-panes", "-F", "#{pane_id}") == "%0"
     assert agent in private("list-panes", "-s", "-F", "#{pane_id}").splitlines()
-    send(b"o")
+    send(b"\r")
+    assert active() == agent
+    send(b"\x02O")
+    wait_for(lambda: private("capture-pane", "-p", "-t", "%0"), "OPEN ON DISPLAY")
+    send(b"\r")
+    assert private("list-panes", "-t", "%0", "-F", "#{pane_id}") == "%0"
     name = private("display-message", "-p", "-t", agent, "#{session_name}")
     private("switch-client", "-t", name)
     assert active() == agent

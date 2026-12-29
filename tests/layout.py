@@ -56,9 +56,9 @@ with dashboard():
         assert viewer() == first
         assert "unfinished" in screen(first)
         assert len((root / "requests").read_text().splitlines()) == 1
-        assert "One window" in press("W")
+        press("Down")
+        assert "One window" in press("m", "Down", "Down", "Down", "Enter")
         assert not viewer()
-        press("Enter")
         panes = tmux("list-panes", "-t", "%0", "-f", "#{pane_active}", "-F", "#{pane_id}")
         assert panes == first, (panes, first, screen(), tmux("list-panes", "-a"))
         assert "unfinished" in screen(first)
