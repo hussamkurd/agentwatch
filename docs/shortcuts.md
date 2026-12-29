@@ -82,7 +82,7 @@ Press **m** to see the current Enter action and layout options. After **o** or *
 | `p` | Pin or unpin the selected session. |
 | `e` | Edit its local name. Save an empty name to reset. |
 | `d` | Mark the current reply revision reviewed for this run. |
-| `x` / `Shift+X` | Archive a row / its visible section. In hidden view, restore instead. |
+| `x` / `Shift+X` | Archive an agent and its loaded subagents / the visible section. In Hidden, restore one row / the visible section. |
 | `Shift+H` / `u` | Toggle hidden view / undo the last visibility change. |
 
 ## 6. Inside an agent

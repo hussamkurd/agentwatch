@@ -146,7 +146,7 @@ Only tagged panes on the private server can be recovered. An older untagged serv
 
 - Use arrows or j/k to move, Tab to filter, and a/c/l/g/i for all, Codex, Claude, Gemini CLI or Antigravity CLI. Use r to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
-- Use d to mark the displayed revision reviewed until the dashboard closes. Use x to hide a row, X to hide its visible section, H to view hidden rows and x again to restore. Use u to undo the last visibility change. These actions leave the conversation and running agent alone.
+- Use d to mark the displayed revision reviewed until the dashboard closes. Press **x** to hide the selected agent and all its loaded subagents, including nested agents and linked jobs outside the current search or filter. **Shift+X** hides the visible section. **Shift+H** shows hidden rows, where **x** restores one row. Press **u** once to undo the whole action. Previously hidden agents stay hidden. These actions leave the conversation and running agent alone.
 
 ### Copy agent output
 

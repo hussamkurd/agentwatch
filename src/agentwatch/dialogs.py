@@ -81,7 +81,7 @@ def actions(win, row, pinned, hidden, two_windows=False):
         ("J", "Open Jira ticket", ord("J")),
         ("e", "Rename locally", ord("e")),
         ("p", "Unpin" if pinned else "Pin", ord("p")),
-        ("x", "Restore" if hidden else "Archive", ord("x")),
+        ("x", "Restore" if hidden else "Archive with subagents", ord("x")),
     ]
     return _choose(win, row, "ACTIONS · " + row.app, options)
 
@@ -170,7 +170,7 @@ def help_screen(win):
             "/ search · Ctrl+U clear · G group by status, project, ticket or agent",
             "t Need Attention · T toggle Auto in that tab",
             "Tab filter · a all · c Codex · l Claude · g Gemini · i Antigravity",
-            "e rename · p pin · d reviewed · x archive · X section · H hidden · u undo",
+            "e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo",
             "",
             "3 · Inspect",
             "m actions · Space answer · v Git · J Jira · U daily usage",

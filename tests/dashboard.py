@@ -121,3 +121,25 @@ if [ "$1" != "remote-control" ]; then read answer; fi""",
         "remote-control pair",
         f"resume {codex}",
     ], remote
+
+# Search shows only the parent. The completed grandchild still belongs to it.
+with sqlite3.connect(root / "state_5.sqlite") as db:
+    db.execute("create table thread_spawn_edges(parent_thread_id,child_thread_id,status)")
+    db.executemany("insert into thread_spawn_edges values(?,?,?)", [
+        (codex, "child", "open"), ("child", "grand", "completed"),
+    ])
+    for sid in ("child", "grand", "peer"):
+        db.execute(
+            "insert into threads values(?,?,?,?,?,?,0)",
+            (sid, str(folder), sid, time.time(), str(root / "events"), "cli"),
+        )
+    db.execute("update threads set title='TreeRoot' where id=?", (codex,))
+
+with dashboard():
+    press("/", "TreeRoot", "Enter", "x")
+    with sqlite3.connect(root / "agentwatch/hidden.sqlite") as db:
+        assert set(db.execute("select app,sid from hidden")) == {
+            ("Codex", codex), ("Codex", "child"), ("Codex", "grand")
+        }
+    restored = press("u")
+    assert all(title in restored for title in ("TreeRoot", "child", "grand", "peer")), restored

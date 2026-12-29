@@ -338,6 +338,7 @@ def claude(now, cut):
                 float(session.get("promptedAt") or 0) / 1000,
                 branches=(branch,) if isinstance(branch, str) and branch else (),
                 transcript=str(files.get(sid, "")),
+                parent=("Claude", parent) if parent else None,
             )
             row = with_work(row, count)
             prev = live_rows.get(sid)

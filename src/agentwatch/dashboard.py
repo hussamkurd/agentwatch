@@ -196,6 +196,24 @@ class Dashboard:
         self.selected = self.view[self.pos].identity
         return ord("J") if 4 <= x < end else 10
 
+    def archive_keys(self, root):
+        children = {}
+        for row in self.sessions.rows:
+            if row.parent:
+                children.setdefault(row.parent, []).append(row.identity)
+        keys = []
+        seen = set()
+        pending = [root]
+        while pending:
+            key = pending.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            if key not in self.sessions.hidden:
+                keys.append(key)
+            pending.extend(children.get(key, ()))
+        return keys
+
     def visibility(self, key):
         undo = key == ord("u")
         if undo:
@@ -211,6 +229,8 @@ class Dashboard:
                     if any(i == self.pos for i, _ in section):
                         keys = [item.identity for _, item in section]
                         break
+            elif not self.hidden:
+                keys = self.archive_keys(row.identity)
             hide = not self.hidden
         else:
             return

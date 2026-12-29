@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from agentwatch import mini, state
+from agentwatch.dashboard import Dashboard
 from agentwatch.model import Row
 from agentwatch.projection import project
 from agentwatch.view import reply_lines, task
@@ -40,6 +41,23 @@ class ProjectionTest(unittest.TestCase):
             parent=self.parent.identity,
         )
         self.other = Row("Claude", "Working", 65, "/tmp/payments", "Review", "1", "")
+
+    def test_archive_through_hidden_job_and_undo(self):
+        grand = self.job._replace(sid="grand", parent=self.job.identity)
+        parent = self.parent._replace(parent=grand.identity)
+        with patch("agentwatch.dashboard.Panes") as panes:
+            panes.return_value.recover_viewer.return_value = (False, None)
+            dashboard = Dashboard(24)
+        dashboard.sessions.rows = [parent, self.job, grand, self.other]
+        dashboard.sessions.hidden = {self.job.identity}
+        dashboard.view = [parent]
+        with tempfile.TemporaryDirectory() as root, patch.object(state, "STATE", Path(root) / "db"):
+            state.change_hidden([self.job.identity], True)
+            dashboard.visibility(ord("x"))
+            self.assertEqual(state.hidden_sessions(), {parent.identity, self.job.identity, grand.identity})
+            dashboard.visibility(ord("u"))
+            self.assertEqual(state.hidden_sessions(), {self.job.identity})
+            self.assertEqual(dashboard.selected, parent.identity)
 
     def test_cross_provider_job_uses_its_own_section(self):
         rows = [self.parent, self.job]
