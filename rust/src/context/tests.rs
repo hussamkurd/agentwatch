@@ -118,33 +118,9 @@ fn claude_private_and_tool_messages() {
     assert_eq!(info.tests, "Tests passed");
 }
 #[test]
-fn gemini_and_usage() {
+fn daily_usage() {
     let temp = Fixture::new();
     let stamp = chrono::Local::now().to_rfc3339();
-    let mut msg = json!({"id":"a","timestamp":stamp,"type":"gemini","tokens":{"total":40},"content":"Reply","toolCalls":[{"name":"run_shell_command","args":{"command":"pytest"},"status":"success"}]});
-    let mut gemini = temp.row("Gemini", &[]);
-    gemini.transcript = temp.0.join("chat.json").display().to_string();
-    fs::write(
-        &gemini.transcript,
-        json!({"messages":[msg,msg]}).to_string(),
-    )
-    .unwrap();
-    let info = inspect(&gemini);
-    assert_eq!(info.tests, "Tests passed");
-    assert_eq!(info.preview, "Reply");
-    assert_eq!(
-        usage::report(&[gemini], &json!({"Gemini":10}))
-            .last()
-            .unwrap(),
-        "Total · 40 tokens · ~USD 0.0004"
-    );
-    let before = msg.clone();
-    msg["toolCalls"][0]["status"] = json!("executing");
-    assert!(
-        inspect(&temp.row("Gemini", &[before, msg]))
-            .tests
-            .is_empty()
-    );
     let yesterday = (chrono::Local::now() - chrono::Duration::days(1)).to_rfc3339();
     let events=[100,120,120,110,140].map(|n|json!({"timestamp":if n==100{&yesterday}else{&stamp},"payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":n}}}}));
     let codex = temp.row("Codex", &events);

@@ -64,7 +64,7 @@ Press **m** to see the current Enter action and layout options. After **o** or *
 | Key | Action |
 | --- | --- |
 | `Tab` | Cycle provider and status filters, including Need Attention in the main list. |
-| `a` / `c` / `l` / `g` / `i` | All / Codex / Claude (lowercase L) / Gemini CLI / Antigravity CLI. |
+| `a` / `c` / `l` / `Shift+P` / `i` | All / Codex / Claude (lowercase L) / OpenCode / Antigravity CLI. |
 | `Shift+G` | Group by status, project, ticket or agent. |
 | `t` | Show decisions and unread replies in [Need Attention](guide.md#need-attention). |
 | `Shift+T` | Toggle Auto in that tab. Auto waits while the reusable second window is attached. |

@@ -30,6 +30,10 @@ def _binary(app):
 def command(row: Row):
     if row.mini:
         return [sys.executable, EXECUTABLE, "--mini-job", row.sid]
+    if row.app == "OpenCode":
+        if not re.fullmatch(r"ses_[a-zA-Z0-9_-]{1,128}", row.sid):
+            raise ValueError("Invalid OpenCode session ID")
+        return [_binary(row.app), "--session", row.sid]
     if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", row.sid):
         raise ValueError("Invalid session UUID")
     binary = _binary(row.app)
@@ -188,7 +192,7 @@ def _layout(fields):
 
 def new_command(app, sid):
     argv = [_binary(app)]
-    if app in ("Claude", "Gemini"):
+    if app == "Claude":
         argv.extend(["--session-id", sid])
     return argv
 
@@ -206,8 +210,8 @@ def tag_agent(pane, key, cwd):
 
 
 def new_id(app, sid):
-    # Codex and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
-    return "live-" + sid if app in ("Codex", "Antigravity") else sid
+    # Codex, OpenCode and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
+    return "live-" + sid if app in ("Codex", "Antigravity", "OpenCode") else sid
 
 
 class Panes:

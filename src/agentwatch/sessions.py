@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from .antigravity import antigravity
 from .claude import claude
 from .codex import codex
-from .gemini import gemini
+from .opencode import opencode
 from .mini import mini_jobs
 from .model import GROUP, GROUPS
 from .state import hidden_sessions, interactions
@@ -15,7 +15,7 @@ def scan(hours):
     now = time.time()
     rows = []
     errors = []
-    for fn in (codex, claude, gemini, antigravity, mini_jobs):
+    for fn in (codex, claude, opencode, antigravity, mini_jobs):
         try:
             rows.extend(fn(now, now - hours * 3600))
         except (OSError, sqlite3.Error) as e:

@@ -1,4 +1,4 @@
-"""Terminal dashboard for Claude, Codex, Gemini, Antigravity and Mac mini jobs."""
+"""Terminal dashboard for Claude, Codex, OpenCode, Antigravity and Mac mini jobs."""
 
 import argparse
 import curses

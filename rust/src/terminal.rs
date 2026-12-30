@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 const FOOTER: [&str; 4] = ["@aw_branch", "@aw_work", "@aw_more", "@aw_last"];
 static JOB: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r"^[0-9]{8}-[0-9]{6}-(claude|codex|gemini|opencode)-[0-9]+$").unwrap()
+    regex::Regex::new(r"^[0-9]{8}-[0-9]{6}-(claude|codex|opencode)-[0-9]+$").unwrap()
 });
 type Key = (Id, bool);
 type Layout = HashMap<String, String>;
@@ -38,7 +38,7 @@ fn binary(app: &str) -> Result<String> {
     let name = match app {
         "Codex" => "codex",
         "Claude" => "claude",
-        "Gemini" => "gemini",
+        "OpenCode" => "opencode",
         "Antigravity" => "agy",
         _ => bail!("Unknown agent"),
     };
@@ -49,6 +49,13 @@ fn command(row: &Row) -> Result<Vec<String>> {
     if row.mini {
         ensure!(JOB.is_match(&row.sid), "Bad job ID");
         return Ok(vec![exe()?, "--mini-job".into(), row.sid.clone()]);
+    }
+    if row.app == "OpenCode" {
+        ensure!(
+            crate::providers::valid_opencode_id(&row.sid),
+            "Invalid OpenCode session ID"
+        );
+        return Ok(vec![binary(&row.app)?, "--session".into(), row.sid.clone()]);
     }
     ensure!(valid_uuid(&row.sid), "Invalid session UUID");
     let action = match row.app.as_str() {
@@ -63,14 +70,14 @@ fn command(row: &Row) -> Result<Vec<String>> {
 fn new_command(app: &str, sid: &str) -> Result<Vec<String>> {
     ensure!(valid_uuid(sid), "Invalid new session ID");
     let mut argv = vec![binary(app)?];
-    if matches!(app, "Claude" | "Gemini") {
+    if app == "Claude" {
         argv.extend(["--session-id".into(), sid.into()])
     }
     Ok(argv)
 }
 
 fn new_id(app: &str, sid: &str) -> String {
-    if matches!(app, "Codex" | "Antigravity") {
+    if matches!(app, "Codex" | "Antigravity" | "OpenCode") {
         format!("live-{sid}")
     } else {
         sid.into()
@@ -192,9 +199,10 @@ impl Panes {
                 continue;
             }
             let mini = JOB.is_match(sid);
-            if !matches!(app.as_str(), "Claude" | "Codex" | "Gemini" | "Antigravity")
-                && !(app == "OpenCode" && mini)
-            {
+            if !matches!(
+                app.as_str(),
+                "Claude" | "Codex" | "OpenCode" | "Antigravity"
+            ) {
                 continue;
             }
             let id = (app.clone(), sid.clone());

@@ -1,6 +1,6 @@
 # AgentWatch 2.0.0
 
-Monitor **Claude Code, Codex, Gemini CLI and Google Antigravity CLI** from one macOS terminal. Find the agent waiting for you, read its last reply, and press **Enter** to pick up the conversation.
+Monitor **Claude Code, Codex, OpenCode and Google Antigravity CLI** from one macOS terminal. Find the agent waiting for you, read its last reply, and press **Enter** to pick up the conversation.
 
 [Quick start](#quick-start) · [Performance](#performance) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Updates and rollback](docs/updating.md)
 
@@ -39,7 +39,7 @@ cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust
 ./rust/target/release/agentwatch
 ```
 
-Start in a regular Terminal window outside tmux. Press **n** to choose a project and **Tab** to change agents. To filter existing sessions, use **c** for Codex, **l** for Claude, **g** for Gemini, **i** for Antigravity or **a** for all. Press **?** for help.
+Start in a regular Terminal window outside tmux. Press **n** to choose a project and **Tab** to change agents. To filter existing sessions, use **c** for Codex, **l** for Claude, **Shift+P** for OpenCode, **i** for Antigravity or **a** for all. Press **?** for help.
 
 [Install the shell command](docs/guide.md#optional-shell-installation) or [keep a Python fallback](docs/rust.md#python-fallback). Check `agentwatch --version` to see which build your shell runs.
 

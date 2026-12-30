@@ -16,7 +16,7 @@ use std::{
 
 const HELP: &str = "usage: agentwatch [-h] [-V] [--once] [--hours HOURS]
 
-Terminal dashboard for Claude, Codex, Gemini, Antigravity and Mac mini jobs.
+Terminal dashboard for Claude, Codex, OpenCode, Antigravity and Mac mini jobs.
 
 options:
   -h, --help     show this help message and exit
@@ -73,7 +73,7 @@ impl Args {
                 "--open-pane-link" => a.open_pane_link = value()?,
                 "--delegate-form" | "--source-app" => {
                     let app = value()?;
-                    if !matches!(app.as_str(), "Claude" | "Codex" | "Gemini" | "OpenCode")
+                    if !matches!(app.as_str(), "Claude" | "Codex" | "OpenCode")
                         && !(name == "--source-app" && app == "Antigravity")
                     {
                         return Err(format!("argument {name}: invalid choice: {app}"));

@@ -74,7 +74,7 @@ with dashboard():
     def active_agent():
         return tmux("capture-pane", "-p")
 
-    assert "Antigravity (0)" in press("b", "g", "Tab")
+    assert "Antigravity (0)" in press("b", "P", "Tab")
     press("Tab", "Tab")
     assert "Need Attention (1) · T Auto off" in screen(), screen()
     assert "Auto on" in press("T")

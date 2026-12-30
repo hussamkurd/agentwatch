@@ -183,7 +183,7 @@ def help_screen(win):
             "2 · Find and organize",
             "/ search · Ctrl+U clear · G group by status, project, ticket or agent",
             "t Need Attention · T toggle Auto in that tab",
-            "Tab filter · a all · c Codex · l Claude · g Gemini · i Antigravity",
+            "Tab filter · a all · c Codex · l Claude · P OpenCode · i Antigravity",
             "e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo",
             "",
             "3 · Inspect",

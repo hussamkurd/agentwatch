@@ -94,12 +94,12 @@ try:
         "https://example.org/one?a=1&b=2",
         "https://example.org/two",
     ]
-    private("send-keys", "-t", "%0", "g")
-    wait_for(lambda: private("capture-pane", "-p", "-t", "%0"), "Gemini (0)")
+    private("send-keys", "-t", "%0", "P")
+    wait_for(lambda: private("capture-pane", "-p", "-t", "%0"), "OpenCode (0)")
     send(b"\x02D")
     assert active() == "%0"
     menu = private("capture-pane", "-p")
-    assert "DELEGATE TO MAC MINI" in menu and "[Claude]" in menu and "Gemini" in menu, menu
+    assert "DELEGATE TO MAC MINI" in menu and "[Claude]" in menu and "OpenCode" in menu, menu
     assert "DEMO-1234" in menu and "Find or path" not in menu, menu
     click(3, 8)
     assert "DELEGATE TO MAC MINI" in private("capture-pane", "-p")

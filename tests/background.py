@@ -5,6 +5,8 @@ import sys
 import time
 import uuid
 
+from oc_fixture import session as oc_session
+
 from support import app, append, root
 
 if os.getenv("AW_TEST_NATIVE"):
@@ -92,19 +94,19 @@ def claude():
         check(sid, status)
 
 
-def gemini():
-    chat = root / ".gemini/tmp/test/chats/session-test.jsonl"
-    chat.parent.mkdir(parents=True)
-    (chat.parent.parent / ".project_root").write_text(str(root))
-    append(chat, sessionId="g")
-    append(chat, id="a", type="user", content="task")
-    append(chat, id="b", type="gemini", toolCalls=[dict(id="1", status="executing")])
-    append(chat, id="c", type="gemini")
-    check("g", "Working")
-    append(chat, id="b", type="gemini", toolCalls=[dict(id="1", status="success")])
-    check("g", "Review")
+def opencode():
+    sid = "ses_demo"
+    path = oc_session(root, sid, root, "Local")
+    check(sid, "Idle")
+    oc_session(root, sid, root, "Local", "Done")
+    check(sid, "Review")
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE session SET time_archived = 1")
+    rows, errors = scan(24)
+    assert not errors and all(r.sid != sid for r in rows)
+
 
 
 codex()
 claude()
-gemini()
+opencode()

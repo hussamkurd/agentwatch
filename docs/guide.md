@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
-Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+Track local Claude Code, Codex, OpenCode, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
 ## Build and run
 
@@ -33,15 +33,19 @@ agentwatch --version
 
 Keep the export line in your shell profile if needed. Examples below use `agentwatch`. Substitute `./rust/target/release/agentwatch` when running from the checkout. The [Python fallback](rust.md#python-fallback) can coexist under `agentwatch-python`. Quit the current list before switching versions.
 
-## Google agents
+## Local OpenCode and Antigravity
 
-Press **g** for Gemini CLI or **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
+Press **Shift+P** for OpenCode. Select a local session and press **Enter** to resume it in its project using `opencode --session`. For a new session press **n** or **Shift+N**, then **Tab** twice from Claude. Install `opencode` on your PATH to launch it.
+
+AgentWatch opens the local OpenCode database read-only. It skips archived sessions and shows the project, task and last update. Archiving a parent also hides its loaded subagents. **Space** previews up to 4,096 characters from the last visible text part when the latest message is an assistant reply. A completed reply marked `stop` appears as Review. Quiet means the stored message does not confirm completion. Where available, the row shows cumulative input and output tokens. Daily usage excludes these totals.
+
+Press **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
 
 AgentWatch reads Antigravity’s local CLI summary database for recent conversations with a local workspace. It displays the title, project, activity time and reported status. Idle does not imply an unread reply. Antigravity IDE history, full transcript previews and token counts are outside this integration. Install `agy` on your PATH to open conversations.
 
 ## Review a Codex task
 
-The screenshots use fictional local sessions. To follow along, substitute a ticket or project of your own. If the list is empty, press **n**, choose an agent with **Tab**, type an existing project path and press **Enter**. Send a task in the agent prompt. Use **Ctrl+B** then **h** to see the list again.
+The screenshots use fictional local sessions from an earlier version. See the shortcut index for current provider names and keys. To follow along, substitute a ticket or project of your own. If the list is empty, press **n**, choose an agent with **Tab**, type an existing project path and press **Enter**. Send a task in the agent prompt. Use **Ctrl+B** then **h** to see the list again.
 
 ![Dashboard showing a decision, active checks and ready replies](screenshots/dashboard.png)
 
@@ -146,7 +150,7 @@ Only tagged panes on the private server can be recovered. An older untagged serv
 
 ## Review and organize
 
-- Use arrows or j/k to move, Tab to filter, and a/c/l/g/i for all, Codex, Claude, Gemini CLI or Antigravity CLI. Use r to refresh and q to quit.
+- Use arrows or j/k to move, Tab to filter, and a/c/l/P/i for all, Codex, Claude, OpenCode or Antigravity CLI. Use f to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
 - Use d to mark the displayed revision reviewed until the dashboard closes. Press **x** to hide the selected agent and all its loaded subagents, including nested agents and linked jobs outside the current search or filter. **Shift+X** hides the visible section. **Shift+H** shows hidden rows, where **x** restores one row. Press **u** once to undo the whole action. Previously hidden agents stay hidden. These actions leave the conversation and running agent alone.
 
@@ -174,7 +178,7 @@ Activity, preview and test results use the last 256 KiB of a supported local ses
 Usage covers local calendar days. It uses up to 8 MiB per log and excludes unsupported or untimed events. Treat totals as partial. The daily view is independent of list filters. Row totals remain cumulative. To see estimates, set a blended USD price per million tokens for each provider you use. For example, with **illustrative rates only**, you could run the following command.
 
 ```sh
-export AGENTWATCH_USD_PER_MILLION='{"Claude":3.5,"Codex":2,"Gemini":1}'
+export AGENTWATCH_USD_PER_MILLION='{"Claude":3.5,"Codex":2}'
 agentwatch
 ```
 
@@ -186,7 +190,7 @@ The example records 68,770 tokens across three providers. A dash on a session me
 
 ### Control a local session
 
-Select a local Claude or Codex session and press **r** or **Shift+R**, or choose **Remote control** from **m**. Check the task and provider. Press **y** to continue or **n** or **Esc** to cancel. **Enter** selects the highlighted option, which starts on **Cancel**. Gemini, Antigravity and Mac mini jobs do not support this action. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
+Select a local Claude or Codex session and press **r** or **Shift+R**, or choose **Remote control** from **m**. Check the task and provider. Press **y** to continue or **n** or **Esc** to cancel. **Enter** selects the highlighted option, which starts on **Cancel**. OpenCode, Antigravity and Mac mini jobs do not support this action. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
 
 ### Hand work to another machine
 
@@ -209,11 +213,11 @@ Install a version of `delegate-ssh` that supports `check --agent opencode` and `
 3. Choose **1** for the prompt alone, **2** to let OpenCode read a copy, or **3** for edits to a copy. The compatible helper disables project configuration and shell access. Tool permissions depend on the trusted host's configuration. Check the files and destination before answering **y**.
 4. Find the job under **All** or **Mini**. Reopen it to collect results or retry a connection failure on the original host. A failed run shows **Stopped**. Review any patch manually.
 
-OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex, Gemini or Antigravity.
+Local OpenCode sessions use the installed CLI directly. Only delegated jobs require the SSH helper.
 
 ### Local data
 
-AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` before launch for custom locations. AgentWatch reads local CLI metadata and logs. It stores local names, pins, alert settings, visibility and interaction times in `$XDG_STATE_HOME/agentwatch/hidden.sqlite` and job summaries under `mini/`, defaulting to `~/.local/state/agentwatch`. Keep this directory private.
+AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini/antigravity-cli`. OpenCode uses `$XDG_DATA_HOME/opencode/opencode.db`, defaulting to `~/.local/share/opencode/opencode.db`. Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` before launch for custom locations. AgentWatch reads local CLI metadata and logs. It stores local names, pins, alert settings, visibility and interaction times in `$XDG_STATE_HOME/agentwatch/hidden.sqlite` and job summaries under `mini/`, defaulting to `~/.local/state/agentwatch`. Keep this directory private.
 
 ## Troubleshooting
 

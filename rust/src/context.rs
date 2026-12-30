@@ -170,22 +170,14 @@ fn records(row: &Row, limit: u64, mut visit: impl FnMut(&Value)) -> std::io::Res
     if len > limit {
         raw = raw.splitn(2, |&c| c == b'\n').nth(1).unwrap_or_default()
     }
-    let gem = row.app == "Gemini";
-    let snapshot = gem && row.transcript.ends_with(".json");
-    for line in raw.split(|&c| !snapshot && c == b'\n') {
+    for line in raw.split(|&c| c == b'\n') {
         let Ok(event) = serde_json::from_slice::<Value>(line) else {
             continue;
         };
         if !event.is_object() || event["isSidechain"] == true {
             continue;
         }
-        if gem && let Some(messages) = event.get("$set").unwrap_or(&event)["messages"].as_array() {
-            for m in messages.iter().filter(|m| m.is_object()) {
-                visit(m)
-            }
-        } else if !snapshot {
-            visit(&event)
-        }
+        visit(&event)
     }
     Ok(())
 }
@@ -359,16 +351,12 @@ impl Insight {
             self.codex(&e["payload"], calls);
             return;
         }
-        let content = if app == "Claude" {
-            &e["message"]["content"]
-        } else {
-            &e["content"]
-        };
-        if kind == "user" && (app == "Gemini" || content.is_string()) {
+        let content = &e["message"]["content"];
+        if kind == "user" && content.is_string() {
             self.attention.clear();
             self.activity.clear()
         }
-        if (app == "Claude" && kind == "assistant") || (app == "Gemini" && kind == "gemini") {
+        if app == "Claude" && kind == "assistant" {
             let old = std::mem::take(&mut self.preview);
             self.reply(content);
             if self.preview.is_empty() {
@@ -401,30 +389,18 @@ impl Insight {
                     _ => {}
                 }
             }
-        } else if app == "Gemini" && kind == "error" {
-            self.attention = "Turn failed".into()
-        } else if app == "Gemini" && kind == "gemini" {
-            for c in e["toolCalls"].as_array().into_iter().flatten() {
-                let label = tool(text(&c["name"]), &c["args"]);
-                if label == "tests" {
-                    self.tests.clear()
-                }
-                match text(&c["status"]) {
-                    "error" | "failed" | "success" => {
-                        self.finish(&label, Some(c["status"] != "success"), "Tool failed")
-                    }
-                    "blocked" => self.attention = "Tool blocked".into(),
-                    "awaiting_approval" => self.attention = "Approval needed".into(),
-                    "running" | "executing" | "in_progress" | "pending" => self.start(&label),
-                    _ => {}
-                }
-            }
         }
     }
 }
 type Cached = HashMap<(String, String), (u64, u64, i64, i64, Insight)>;
 thread_local! {static CACHE:std::cell::RefCell<Cached>=std::cell::RefCell::new(HashMap::new());}
 pub fn inspect(row: &Row) -> Insight {
+    if !row.preview.is_empty() {
+        return Insight {
+            preview: row.preview.clone(),
+            ..Default::default()
+        };
+    }
     if row.mini || row.transcript.is_empty() {
         return Insight::default();
     }

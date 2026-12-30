@@ -145,7 +145,7 @@ impl Dashboard {
  if self.two{label.push_str(" · 2 windows")}
  let scope=if self.filter.query.is_empty(){MODES[self.filter.mode].into()}else{format!("/{}",self.filter.query)};
  let mut header=if small{format!("AW · {label}  {scope}")}else{format!("AGENTWATCH   {label}   {scope} · {}h   |   alerts {}",self.hours,if self.state.alerts{"on"}else{"off"})};
- let counts=["Claude","Codex","Gemini","Antigravity","OpenCode"].map(|app|format!("{} {app}",self.rows.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
+ let counts=["Claude","Codex","OpenCode","Antigravity"].map(|app|format!("{} {app}",self.rows.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
  for extra in ["t attention","m actions",&counts,"/ search","G group","U usage","? help"]{if header.chars().count()+extra.len()+3<w{header.push_str("   ");header.push_str(extra)}}
  put(f,0,header,title());
  let count=h-7;
@@ -616,12 +616,12 @@ impl Dashboard {
                 }
                 self.tab(i)
             }
-            K::Char(c) if "aclgit".contains(c) => {
+            K::Char(c) if "aclPit".contains(c) => {
                 if c == 't' {
                     self.filter.hidden = false
                 }
                 self.tab(
-                    "aclgit"
+                    "aclPit"
                         .find(c)
                         .map(|i| if i == 5 { 6 } else { i })
                         .unwrap(),
@@ -696,6 +696,10 @@ impl Dashboard {
                         }
                         K::Char('J') => {
                             let site = env::var("AGENTWATCH_JIRA_URL").unwrap_or_default();
+                            ensure!(
+                                r.source != "multiple tickets",
+                                "Multiple Jira tickets found"
+                            );
                             ensure!(!r.key.is_empty(), "No unique Jira key found");
                             ensure!(
                                 !site.is_empty(),

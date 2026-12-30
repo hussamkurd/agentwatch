@@ -139,35 +139,6 @@ class InsightsTest(unittest.TestCase):
         self.append(row, dict(type="assistant", message=dict(content=[rerun])))
         self.assertFalse(inspect_row(row).tests)
 
-    def test_gemini_snapshot(self):
-        row = self.row("Gemini")._replace(transcript=str(self.root / "session.json"))
-        record = dict(
-            id="x",
-            type="gemini",
-            timestamp=self.now.isoformat(),
-            tokens=dict(total=40),
-            content="Reply",
-            toolCalls=[dict(name="read_file", status="executing")],
-        )
-        Path(row.transcript).write_text(json.dumps(dict(messages=[record, record]), indent=2))
-        self.assertEqual(inspect_row(row).preview, "Reply")
-        self.assertEqual(inspect_row(row).activity, "Running read_file")
-        with patch.dict(os.environ, AGENTWATCH_USD_PER_MILLION='{"Gemini":10}'):
-            self.assertIn("Total · 40 tokens · ~USD 0.0004", usage_lines([row]))
-        record["toolCalls"][0]["status"] = "blocked"
-        Path(row.transcript).write_text(json.dumps(dict(messages=[record])))
-        self.assertEqual(inspect_row(row).attention, "Tool blocked")
-        with patch.dict(os.environ, AGENTWATCH_USD_PER_MILLION="invalid"):
-            self.assertIn("Gemini · 40 tokens · cost unknown", usage_lines([row]))
-
-    def test_gemini_rerun_clears_previous_outcome(self):
-        row = self.row("Gemini")
-        call = dict(name="run_shell_command", args={"command": "pytest"}, status="success")
-        self.append(row, dict(type="gemini", toolCalls=[call]))
-        self.assertEqual(inspect_row(row).tests, "Tests passed")
-        self.append(row, dict(type="gemini", toolCalls=[dict(call, status="executing")]))
-        self.assertFalse(inspect_row(row).tests)
-
     def test_local_day_excludes_overnight_deltas_and_duplicate_streams(self):
         codex, claude = self.row("Codex"), self.row("Claude")
         for days, total in [(1, 100), (0, 120), (0, 120), (0, 110), (0, 140)]:
@@ -194,5 +165,5 @@ class InsightsTest(unittest.TestCase):
             self.assertIn("Total · 100 tokens · cost unknown", lines)
             self.assertIn("Partial", lines[1])
         self.assertIn(
-            "Daily usage unavailable", usage_lines([self.row("Gemini")._replace(tokens=900)])
+            "Daily usage unavailable", usage_lines([self.row("OpenCode")._replace(tokens=900)])
         )

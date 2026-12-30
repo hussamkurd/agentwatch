@@ -28,8 +28,8 @@ from .terminal import Panes, displays, focus_host, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
-FILTERS = ["All", "Codex", "Claude", "Gemini", "Antigravity", "Mini", ATTENTION, *GROUPS]
-FILTER_KEYS = {ord(k): v for k, v in zip("aclgi", FILTERS)}
+FILTERS = ["All", "Codex", "Claude", "OpenCode", "Antigravity", "Mini", ATTENTION, *GROUPS]
+FILTER_KEYS = {ord(k): v for k, v in zip("aclPi", FILTERS)}
 FILTER_KEYS[ord("t")] = ATTENTION
 FOCUS_WARNING = "Could not confirm keyboard focus · click the agent window to type"
 NEW_KEYS = {

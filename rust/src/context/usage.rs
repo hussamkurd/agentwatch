@@ -46,7 +46,6 @@ fn daily(row: &Row, day: NaiveDate) -> Option<u128> {
         } else if today {
             let usage = match (row.app.as_str(), text(&e["type"])) {
                 ("Claude", "assistant") => message_tokens(e),
-                ("Gemini", "gemini") => e["id"].as_str().zip(e["tokens"]["total"].as_u64()),
                 _ => None,
             };
             if let Some((id, total)) = usage

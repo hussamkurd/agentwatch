@@ -7,6 +7,8 @@ import select
 import struct
 import termios
 import uuid
+
+from oc_fixture import session as oc_session
 from contextlib import contextmanager
 from functools import partial
 
@@ -15,10 +17,10 @@ from support import app, append, root, stub, tmux, wait_for
 private = partial(tmux, server="agentwatch-live")
 (root / "launches").touch()
 (root / "attach").touch()
-for binary in ("claude", "gemini"):
+for binary in ("claude", "opencode"):
     stub(binary, 'echo "$2 $$" >> "$HOME/launches"\necho "$2 $$"\nread answer')
 stub("osascript", 'echo "$3" >> "$HOME/attach"')
-claude, gemini = str(uuid.uuid4()), str(uuid.uuid4())
+claude, opencode = str(uuid.uuid4()), "ses_" + uuid.uuid4().hex
 append(
     root / "sessions/1.json",
     pid=os.getpid(),
@@ -30,11 +32,7 @@ append(
 transcript = root / "projects/demo" / (claude + ".jsonl")
 transcript.parent.mkdir(parents=True)
 append(transcript, gitBranch="feature/one", type="assistant", message={"content": "Fixed receipts"})
-chat = root / ".gemini/tmp/demo/chats/session-test.jsonl"
-chat.parent.mkdir(parents=True)
-(chat.parent.parent / ".project_root").write_text(str(root))
-append(chat, sessionId=gemini, projectHash="demo")
-append(chat, id="123", type="user", content=[dict(text="Two")])
+oc_session(root, opencode, root, "Two")
 
 
 @contextmanager
@@ -127,15 +125,15 @@ try:
         wait_for(read, b"Updated taxes again")
         assert private("show-options", "-v", "status") == "3"
         private("select-pane", "-t", first)
-        private("send-keys", "-t", first, "g", "o")
-        original = sorted(wait_for(panes, gemini).splitlines())
-        standalone = next(line.split()[0] for line in original if gemini in line)
+        private("send-keys", "-t", first, "P", "o")
+        original = sorted(wait_for(panes, opencode).splitlines())
+        standalone = next(line.split()[0] for line in original if opencode in line)
         def footer(pane):
             return private("display-message", "-p", "-t", pane, "#{E:status-format[2]}")
         wait_for(lambda: footer(standalone), "Two")
         assert "Updated taxes" in footer(side)
         assert "Updated taxes" not in footer(standalone)
-        wait_for(lambda: (root / "launches").read_text(), gemini)
+        wait_for(lambda: (root / "launches").read_text(), opencode)
         with launch() as second:
             wait_for(second, b"already open")
             assert home() == first
@@ -152,7 +150,7 @@ try:
         private("send-keys", "-t", current, "l", "Enter")
         wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), side)
         private("select-pane", "-t", current)
-        private("send-keys", "-t", current, "g", "o")
+        private("send-keys", "-t", current, "P", "o")
         wait_for(lambda: str(len((root / "attach").read_text().splitlines())), "2")
         assert sorted(panes().splitlines()) == original
         assert len((root / "launches").read_text().splitlines()) == 2
@@ -171,7 +169,7 @@ echo "placed $(cat "$HOME/tty")"''')
     with launch() as first_read:
         wait_for(first_read, b"AGENTWATCH")
         first = home()
-        with managed(first, "g", "O", "Down", "Enter"):
+        with managed(first, "P", "O", "Down", "Enter"):
             live = viewer()
             private("send-keys", "-t", live, "unfinished")
             original = sorted(panes().splitlines())
@@ -184,7 +182,7 @@ echo "placed $(cat "$HOME/tty")"''')
                 assert (root / "focus").read_text().splitlines() == [(root / "tty").read_text()]
                 private("send-keys", "-t", current, "f", "l", "Enter")
                 wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
-                private("send-keys", "-t", current, "g", "Enter")
+                private("send-keys", "-t", current, "P", "Enter")
                 wait_for(viewer, live)
                 assert private("list-panes", "-t", current, "-F", "#{pane_id}") == current
                 assert len((root / "attach").read_text().splitlines()) == 1

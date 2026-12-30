@@ -9,6 +9,8 @@ import subprocess
 import tempfile
 import time
 import uuid
+
+from oc_fixture import session as oc_session
 from pathlib import Path
 
 APP = Path(os.environ.get("AW_TEST_BINARY", Path(__file__).resolve().parents[1] / "dist/agentwatch")).resolve()
@@ -78,15 +80,9 @@ def fixtures(root):
                     "cli",
                 ),
             )
-            chat = root / ".gemini/tmp" / str(i) / "chats/session-demo.jsonl"
-            source = str(uuid.uuid4())
-            record(
-                chat,
-                dict(sessionId=source),
-                dict(type="user", id="q", content=f"WEB-{3000 + i} Review layout"),
-                dict(type="gemini", id="a", content=f"Review complete for WEB-{3000 + i}."),
-            )
-            (chat.parent.parent / ".project_root").write_text(folder)
+            source = "ses_" + uuid.uuid4().hex
+            oc_session(root, source, folder, f"WEB-{3000 + i} Review layout",
+                       f"Review complete for WEB-{3000 + i}.")
             if i < 40:
                 record(
                     root / "agentwatch/mini" / f"20260101-120000-claude-{i}.json",
@@ -97,7 +93,7 @@ def fixtures(root):
                         started=time.time(),
                         cwd=folder,
                         mode="read",
-                        source=dict(app="Gemini", sid=source),
+                        source=dict(app="OpenCode", sid=source),
                     ),
                 )
     return live
@@ -192,7 +188,7 @@ def exercise(root, capture):
         for key, label in (
             ("l", "Claude (160)"),
             ("c", "Codex (120)"),
-            ("g", "Gemini (120)"),
+            ("P", "OpenCode (120)"),
             ("a", "All (400)"),
         ):
             send(key)

@@ -194,12 +194,6 @@ fn projects(rows: &[Row], current: &str) -> Vec<String> {
     let mut ordered = rows.iter().collect::<Vec<_>>();
     ordered.sort_by(|a, b| b.stamp.total_cmp(&a.stamp));
     list.extend(ordered.into_iter().map(|r| r.cwd.clone()));
-    if let Ok(bytes) = std::fs::read(home().join(".gemini/projects.json"))
-        && let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes)
-        && let Some(obj) = json["projects"].as_object()
-    {
-        list.extend(obj.keys().cloned())
-    }
     let db = folder("CODEX_HOME", ".codex").join("state_5.sqlite");
     if let Ok(conn) =
         rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -245,16 +239,11 @@ pub fn picker(
     } else {
         projects(rows, current)
     };
-    let agents = [
-        "Claude",
-        "Codex",
-        "Gemini",
-        if kind.starts_with("DELEGATE") {
-            "OpenCode"
-        } else {
-            "Antigravity"
-        },
-    ];
+    let agents: &[&str] = if kind.starts_with("DELEGATE") {
+        &["Claude", "Codex", "OpenCode"]
+    } else {
+        &["Claude", "Codex", "OpenCode", "Antigravity"]
+    };
     let mut app = 0;
     let mut pos = 0usize;
     let mut q = String::new();
@@ -325,8 +314,8 @@ pub fn picker(
         })?;
         match read(true)?.0 {
             K::Esc => return Ok(None),
-            K::Left | K::BackTab => app = (app + 3) % 4,
-            K::Right | K::Tab => app = (app + 1) % 4,
+            K::Left | K::BackTab => app = (app + agents.len() - 1) % agents.len(),
+            K::Right | K::Tab => app = (app + 1) % agents.len(),
             K::Enter if !found.is_empty() => {
                 return Ok(Some((agents[app].into(), found[pos].clone())));
             }

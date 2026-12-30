@@ -16,8 +16,10 @@ use std::{
 mod claude;
 mod codex;
 mod google;
+mod opencode;
 pub(crate) use claude::message_tokens;
 pub(crate) use codex::{output_text, poll, running_handles};
+pub(crate) use opencode::valid_opencode_id;
 
 pub fn scan(hours: u64) -> (Vec<Row>, Vec<String>) {
     let now = now();
@@ -33,7 +35,10 @@ pub fn scan(hours: u64) -> (Vec<Row>, Vec<String>) {
         cut,
     ));
     let gm = home().join(".gemini");
-    rows.extend(google::gemini(&gm, now, cut));
+    match opencode::sessions(cut) {
+        Ok(v) => rows.extend(v),
+        Err(e) => errors.push(format!("opencode unavailable: {e}")),
+    }
     match google::antigravity(&gm, cut) {
         Ok(v) => rows.extend(v),
         Err(e) => errors.push(format!("antigravity unavailable: {e}")),
@@ -216,7 +221,7 @@ fn rollup(rows: &mut [Row], links: &Links) {
 
 fn mini(dir: &Path, cut: f64) -> Vec<Row> {
     static JOB: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^\d{8}-\d{6}-(claude|codex|gemini|opencode)-\d+$").unwrap());
+        LazyLock::new(|| Regex::new(r"^\d{8}-\d{6}-(claude|codex|opencode)-\d+$").unwrap());
     files(dir, "*.json")
         .into_iter()
         .filter_map(|path| {

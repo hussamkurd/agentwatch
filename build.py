@@ -1,4 +1,4 @@
-"""Package only Python sources, with stable order and timestamps across checkouts."""
+"""Package Python sources and the shared OpenCode query, with stable order and timestamps across checkouts."""
 
 import os
 import tempfile
@@ -10,6 +10,10 @@ SOURCE = ROOT / "src"
 TARGET = ROOT / "dist" / "agentwatch"
 
 
+def sources():
+    return sorted([*SOURCE.rglob("*.py"), SOURCE / "agentwatch/opencode.sql"])
+
+
 def build():
     TARGET.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TARGET.parent) as tmp:
@@ -17,7 +21,7 @@ def build():
         with archive.open("wb") as stream:
             stream.write(b"#!/usr/bin/env python3\n")
             with ZipFile(stream, "w") as bundle:
-                for source in sorted(SOURCE.rglob("*.py")):
+                for source in sources():
                     entry = ZipInfo(source.relative_to(SOURCE).as_posix())
                     bundle.writestr(entry, source.read_bytes())
         archive.chmod(0o755)

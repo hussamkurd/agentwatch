@@ -5,7 +5,6 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from .gemini import gem_projects
 from .model import AGENTS, DELEGATES
 from .paths import CL, CX
 from .view import clip, fit, task
@@ -15,7 +14,6 @@ def projects(rows, current):
     candidates = (
         [current, str(Path.cwd())]
         + [r.cwd for r in sorted(rows, key=lambda r: -r.stamp)]
-        + list(gem_projects().values())
     )
     try:
         with closing(
