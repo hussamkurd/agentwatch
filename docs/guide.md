@@ -1,36 +1,37 @@
-# AgentWatch user guide
+# AgentWatch 2.0.0 user guide
 
 [Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
-Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
 ## Build and run
 
-Check `python3 --version`, `git --version` and `tmux -V`. If you use Homebrew, `brew install python tmux` supplies Python and tmux. Run your chosen CLI directly once to sign in and confirm it works. Open a regular macOS terminal outside tmux.
+Use a current stable Rust toolchain, the Xcode command line tools, Git and tmux. With Homebrew, install missing dependencies using `brew install rust tmux`. Run your chosen agent CLI once to sign in. Start in macOS Terminal outside tmux.
 
 ```sh
 git clone https://github.com/hussamkurd/agentwatch.git
 cd agentwatch
-python3 build.py
-./dist/agentwatch
+cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust/target
+./rust/target/release/agentwatch --version
+./rust/target/release/agentwatch
 ```
 
-The build produces a self-contained executable Python archive. You can move it to another folder or use a symlink. Keep it in place while the dashboard is running because tmux launches the same file for new windows, links and Mac mini jobs. Start a fresh dashboard after updating the file.
-
-For a one-time report, run `./dist/agentwatch --once --hours 48`. Use `--hours 48` alone for an interactive dashboard with a longer recent activity window. The default is 24 hours. Use `--help` to see command options.
+Expect `agentwatch 2.0.0 (Rust)`. Keep the executable in place while the dashboard runs. It starts itself again for agent windows, links and remote jobs. For a one-time report, add `--once --hours 48`. Use `--hours 48` alone for a longer interactive window. The default is 24 hours.
 
 ### Optional shell installation
 
-The following commands replace any existing file at `~/.local/bin/agentwatch`. Skip this step if you prefer to run from the checkout.
+Run these commands from the checkout after building. First check `command -v agentwatch`. If you already have a wrapper or symlink, [update its target](updating.md#update-the-native-build) to preserve local settings. The commands below install a new standalone copy.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 dist/agentwatch "$HOME/.local/bin/agentwatch"
+if [ ! -e "$HOME/.local/bin/agentwatch" ] && [ ! -L "$HOME/.local/bin/agentwatch" ]; then
+    install -m 755 rust/target/release/agentwatch "$HOME/.local/bin/agentwatch"
+fi
 export PATH="$HOME/.local/bin:$PATH"
-agentwatch
+agentwatch --version
 ```
 
-Keep the export line in your shell profile if needed for later terminals. Examples below use `agentwatch`. Substitute `./dist/agentwatch` when running from the checkout.
+Keep the export line in your shell profile if needed. Examples below use `agentwatch`. Substitute `./rust/target/release/agentwatch` when running from the checkout. The [Python fallback](rust.md#python-fallback) can coexist under `agentwatch-python`. Quit the current list before switching versions.
 
 ## Google agents
 
@@ -228,9 +229,13 @@ AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `
 
 ## Update or uninstall
 
-Quit the dashboard. In the cloned repository run `git pull --ff-only` and `python3 build.py`. If you installed the executable, repeat the install command and relaunch. To uninstall, remove only the executable you installed and any shell configuration you added for it. Local state remains in the directory described above. End any running agents and remote services separately when finished.
+Quit the dashboard with **q** from the list. Follow the [update and rollback guide](updating.md) for your runtime. Confirm the result with `agentwatch --version`. To uninstall, remove only the executable you installed and any shell configuration you added for it. Local state remains in the directory described above. End any running agents and remote services separately when finished.
 
 ## Verify
+
+For Rust, follow the [native verification instructions](rust.md#verify-the-native-build). The [snapshot benchmark](rust.md#reproduce-the-benchmark) compares time and memory across both builds.
+
+To test the Python fallback separately, run the following from the repository root.
 
 ```sh
 python3 build.py

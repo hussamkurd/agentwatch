@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 392" width="1080" height="392" role="img" aria-labelledby="title desc">
+  <title id="title">AgentWatch 2.0.0 performance on 400 synthetic sessions</title>
+  <desc id="desc">Median snapshot duration fell from 136.32 milliseconds in Python to 15.80 in Rust. Median peak resident memory fell from 20.66 MiB to 11.19 MiB. Bars start at zero. Lower is better.</desc>
+  <rect width="1080" height="392" rx="20" fill="#101a29"/>
+  <g font-family="system-ui, -apple-system, sans-serif" fill="#f2f7ff">
+    <text x="38" y="46" font-size="19" font-weight="600" letter-spacing="2" fill="#bcd1e6">AGENTWATCH  2.0.0</text>
+    <text x="1042" y="46" text-anchor="end" font-size="19" fill="#bcd1e6">400 sessions  /  Apple Silicon  /  macOS</text>
+    <path d="M38 69H1042 M540 96V307 M38 330H1042" stroke="#35465d" stroke-width="1.5"/>
+    <g font-size="23" font-weight="600">
+      <text x="38" y="115">Snapshot time</text>
+      <text x="578" y="115">Peak resident memory</text>
+    </g>
+    <g font-size="38" font-weight="700" fill="#60e4cc">
+      <text x="38" y="167">8.63× faster</text>
+      <text x="578" y="167">45.8% less memory</text>
+    </g>
+    <g fill="#879fbf">
+      <rect x="129" y="211" width="250" height="21" rx="4"/>
+      <rect x="669" y="211" width="250" height="21" rx="4"/>
+    </g>
+    <g fill="#60e4cc">
+      <rect x="129" y="267" width="28.98" height="21" rx="4"/>
+      <rect x="669" y="267" width="135.41" height="21" rx="4"/>
+    </g>
+    <g font-size="20">
+      <text x="38" y="229">Python</text><text x="38" y="285">Rust</text>
+      <text x="578" y="229">Python</text><text x="578" y="285">Rust</text>
+    </g>
+    <g font-size="20" font-weight="600" text-anchor="end">
+      <text x="503" y="229">136.32 ms</text><text x="503" y="285" fill="#60e4cc">15.80 ms</text>
+      <text x="1042" y="229">20.66 MiB</text><text x="1042" y="285" fill="#60e4cc">11.19 MiB</text>
+    </g>
+    <text x="38" y="368" font-size="18" fill="#bcd1e6">Median of 10 runs per build after warm-up  ·  Each chart starts at zero  ·  Lower is better</text>
+  </g>
+</svg>

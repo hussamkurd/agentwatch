@@ -14,12 +14,13 @@ use std::{
     io::{self, IsTerminal},
 };
 
-const HELP: &str = "usage: agentwatch [-h] [--once] [--hours HOURS]
+const HELP: &str = "usage: agentwatch [-h] [-V] [--once] [--hours HOURS]
 
 Terminal dashboard for Claude, Codex, Gemini, Antigravity and Mac mini jobs.
 
 options:
   -h, --help     show this help message and exit
+  -V, --version  show the version and runtime
   --once         print a snapshot
   --hours HOURS  recent activity window (default 24)";
 
@@ -124,6 +125,10 @@ fn run(a: Args) -> anyhow::Result<()> {
     Ok(())
 }
 fn main() {
+    if matches!(env::args().nth(1).as_deref(), Some("-V" | "--version")) {
+        println!("agentwatch {} (Rust)", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     #[cfg(feature = "test-tools")]
     if env::args().nth(1).as_deref() == Some("--test-scan") {
         let (rows, errors) = providers::scan(
@@ -158,7 +163,9 @@ fn main() {
             return;
         }
         Err(e) => {
-            eprintln!("usage: agentwatch [-h] [--once] [--hours HOURS]\nagentwatch: error: {e}");
+            eprintln!(
+                "usage: agentwatch [-h] [-V] [--once] [--hours HOURS]\nagentwatch: error: {e}"
+            );
             std::process::exit(2)
         }
     };

@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as temp:
     link = home / "bin/agentwatch"
     link.parent.mkdir()
     link.symlink_to(binary)
+    for flag in ("--version", "-V"):
+        version = subprocess.check_output([link, flag], text=True, env=env, cwd=home, timeout=10)
+        assert version.strip() in ("agentwatch 2.0.0 (Rust)", "agentwatch 2.0.0 (Python)"), version
     out, err = check("--once")
     assert out == "No recent sessions\n" and "codex unavailable" in err
     assert "hours must be positive" in check("--hours", "0", code=2)[1]
