@@ -59,7 +59,10 @@ impl State {
             }
         }
         if let Err(e) = state.read() {
-            errors.push(e.to_string());
+            errors.push(match e.downcast_ref::<rusqlite::Error>() {
+                Some(rusqlite::Error::SqlInputError { msg, .. }) => msg.clone(),
+                _ => e.to_string(),
+            });
         }
         state
     }

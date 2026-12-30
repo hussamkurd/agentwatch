@@ -46,7 +46,7 @@ fn chat(path: &Path) -> Option<Row> {
     }
     let data = Value::Object(meta);
     let sid = nonempty(text(&data["sessionId"]))?;
-    let users = messages.iter().filter(|m| m["type"] == "user");
+    let mut users = messages.iter().filter(|m| m["type"] == "user");
     let content = &users.clone().next()?["content"];
     let prompt = match content.as_array() {
         Some(p) => p
@@ -61,7 +61,7 @@ fn chat(path: &Path) -> Option<Row> {
         .take(100)
         .collect::<String>();
     let prompted = users
-        .last()
+        .next_back()
         .and_then(|u| timestamp(&u["timestamp"]))
         .unwrap_or_default();
     let tokens = messages

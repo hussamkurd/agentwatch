@@ -1,0 +1,24 @@
+1 · Navigation
+Uppercase = Shift + letter. Ctrl is Control on Mac, Windows and Linux keyboards.
+↑↓ or k/j move · Page Up/Down scroll · ? help · m actions · Esc clear or quit · q quit
+
+2 · Find and organize
+/ search · Ctrl+U clear · G group by status, project, ticket or agent
+t Need Attention · T toggle Auto in that tab
+Tab filter · a all · c Codex · l Claude · g Gemini · i Antigravity
+e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo
+
+3 · Inspect
+m actions · Space answer · v Git · J Jira · U daily usage
+A toggle desktop notifications · ! jump to latest alert
+
+4 · Start and resume
+W use two windows or return and focus the side pane
+O choose display for all agents · click or Enter to switch
+Enter open · o window · n new agent · N new window · R remote
+D delegate this task · M new job · r refresh · b close side
+
+5 · Agent console
+Drag to copy · Click a web link to open it · Cmd+V to paste
+Ctrl+B then Shift+O display · h list · q shell · Shift+N new window · Shift+D delegate
+Window placement, desktop alerts and link opening require macOS.

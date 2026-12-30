@@ -1,8 +1,12 @@
 mod context;
+mod dashboard;
+mod delegate;
 mod model;
+mod projection;
 mod providers;
 mod state;
 mod terminal;
+mod ui;
 
 mod snapshot;
 use std::{
@@ -91,20 +95,59 @@ impl Args {
 }
 
 fn run(a: Args) -> anyhow::Result<()> {
-    if a.once || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+    if !a.window_picker.is_empty() {
+        anyhow::ensure!(
+            uuid::Uuid::parse_str(&a.window_picker)
+                .is_ok_and(|id| id.to_string() == a.window_picker),
+            "Invalid new session ID"
+        );
+        let (mut rows, mut errors) = providers::scan(a.hours);
+        let state = state::State::load(&mut errors);
+        rows.retain(|r| state.hidden.contains(&r.id()) == a.show_hidden);
+        if let Some((app, cwd)) =
+            ui::session(|t| ui::picker(t, &rows, &a.context, "NEW WINDOW", None))?
+        {
+            terminal::exec_picker(&app, &a.window_picker, &cwd)?;
+        }
+    } else if !a.delegate_form.is_empty() {
+        delegate::form(&a)?
+    } else if !a.mini_job.is_empty() {
+        delegate::wait(&a.mini_job)?
+    } else if !a.open_pane_link.is_empty() {
+        terminal::callback(&["--open-pane-link".into(), a.open_pane_link])?;
+    } else if a.once || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         let (rows, errors) = providers::scan(a.hours);
         snapshot::snapshot(a.hours, rows, errors)?;
     } else {
-        anyhow::bail!("Interactive dashboard unavailable");
+        terminal::launch(a.hours, a.private_server, dashboard::run)?;
     }
     Ok(())
 }
 fn main() {
+    #[cfg(feature = "test-tools")]
+    if env::args().nth(1).as_deref() == Some("--test-scan") {
+        let (rows, errors) = providers::scan(
+            env::args()
+                .nth(3)
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(24),
+        );
+        println!(
+            "{}",
+            serde_json::json!([
+                rows.iter().map(|r| (&r.sid, &r.status)).collect::<Vec<_>>(),
+                errors
+            ])
+        );
+        return;
+    }
     match terminal::callback(&env::args().skip(1).collect::<Vec<_>>()) {
         Ok(true) => return,
         Ok(false) => {}
         Err(e) => {
-            eprintln!("{e}");
+            if env::args().nth(1).as_deref() != Some("--open-pane-link") {
+                eprintln!("{e}");
+            }
             std::process::exit(1)
         }
     }

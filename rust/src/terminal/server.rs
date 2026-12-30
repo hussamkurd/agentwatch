@@ -168,7 +168,7 @@ fn dashboard_lock() -> Result<File> {
 }
 
 fn private_dashboard(hours: u64) -> Result<()> {
-    let _lock = dashboard_lock()?;
+    let lock = dashboard_lock()?;
     let server = ["-T", "hyperlinks", "-L", SERVER, "-f", "/dev/null"];
     let mut args = server.to_vec();
     args.extend([
@@ -200,7 +200,18 @@ fn private_dashboard(hours: u64) -> Result<()> {
         ensure!(count == "0", "AgentWatch is already open.");
         client.args(["attach-session", "-t", session]);
     }
-    ensure!(client.status()?.success(), "tmux failed");
+    // Serialize startup until tmux can enforce ownership via session_attached.
+    // A detached client may still be draining its output after its dashboard exits.
+    let mut child = client.spawn()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < deadline && child.try_wait()?.is_none() {
+        if tm(&args).is_ok_and(|status| status.ends_with(" 1")) {
+            drop(lock);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    ensure!(child.wait()?.success(), "tmux failed");
     Ok(())
 }
 
