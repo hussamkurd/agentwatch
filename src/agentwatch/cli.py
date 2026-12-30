@@ -1,4 +1,4 @@
-"""Terminal dashboard for Claude, Codex, Gemini and Mac mini jobs."""
+"""Terminal dashboard for Claude, Codex, Gemini, Antigravity and Mac mini jobs."""
 
 import argparse
 import curses
@@ -10,10 +10,10 @@ import uuid
 
 from .dashboard import dashboard
 from .mini import delegate_form, mini_wait
-from .model import DELEGATES
+from .model import DELEGATES, PROVIDERS
 from .picker import picker
 from .sessions import Sessions
-from .terminal import launch, new_command, new_id, open_link, tag_agent, tm
+from .terminal import focus_host, launch, new_command, new_id, open_link, tag_agent, tm
 from .view import line, marker, sections, visible_rows
 
 
@@ -50,17 +50,19 @@ def window_picker(sid, current, hours, hidden):
         os.chdir(cwd)
         os.environ["PWD"] = os.getcwd()
         tag_agent(os.environ["TMUX_PANE"], (app, new_id(app, sid)), cwd)
+        focus_host(os.environ["TMUX_PANE"], picker=True)
         os.execv(argv[0], argv)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("-V", "--version", action="version", version="agentwatch 2.0.0 (Python)")
     ap.add_argument("--once", action="store_true", help="print a snapshot")
     ap.add_argument("--hours", type=int, default=24, help="recent activity window (default 24)")
     ap.add_argument("--private-server", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--open-pane-link", help=argparse.SUPPRESS)
     ap.add_argument("--delegate-form", choices=DELEGATES, help=argparse.SUPPRESS)
-    ap.add_argument("--source-app", choices=DELEGATES, help=argparse.SUPPRESS)
+    ap.add_argument("--source-app", choices=PROVIDERS, help=argparse.SUPPRESS)
     ap.add_argument("--source-id", help=argparse.SUPPRESS)
     ap.add_argument("--context", default="", help=argparse.SUPPRESS)
     ap.add_argument("--mini-job", help=argparse.SUPPRESS)

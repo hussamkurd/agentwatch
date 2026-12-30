@@ -7,8 +7,16 @@ import uuid
 
 from support import app, append, root
 
-sys.path.insert(0, str(app))
-from agentwatch.sessions import scan
+if os.getenv("AW_TEST_NATIVE"):
+    import subprocess
+    from types import SimpleNamespace
+
+    def scan(hours):
+        rows, errors = json.loads(subprocess.check_output([app, "--test-scan", "--hours", str(hours)]))
+        return [SimpleNamespace(sid=sid, status=status) for sid, status in rows], errors
+else:
+    sys.path.insert(0, str(app))
+    from agentwatch.sessions import scan
 
 
 def check(sid, status):

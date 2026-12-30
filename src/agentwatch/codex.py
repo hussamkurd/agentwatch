@@ -204,7 +204,7 @@ def codex_checks(path, version):
 
 def _threads(cut):
     links = set()
-    known_children = set()
+    parents = {}
     db = CX / "state_5.sqlite"
     if not db.is_file():
         raise FileNotFoundError(db)
@@ -226,7 +226,7 @@ def _threads(cut):
             for parent, child, status in conn.execute(
                 "select parent_thread_id,child_thread_id,status from thread_spawn_edges"
             ):
-                known_children.add(child)
+                parents[child] = ("Codex", parent)
                 if str(status).lower() not in FINISHED | {"closed", "deleted"}:
                     links.add((parent, child))
         if "attached_thread_parent_id" in cols:
@@ -241,7 +241,7 @@ def _threads(cut):
         recent = {thread[0] for thread in data}
         for thread in data:
             sid, source = thread[0], thread[5]
-            if "thread_spawn" in (source or "") and sid not in known_children:
+            if "thread_spawn" in (source or "") and sid not in parents:
                 try:
                     spawn = json.loads(source)["subagent"]["thread_spawn"]
                     links.add((spawn["parent_thread_id"], sid))
@@ -260,11 +260,14 @@ def _threads(cut):
         for i in range(0, len(missing), 400):
             ids = missing[i : i + 400]
             data.extend(conn.execute(query + "id in (" + ",".join("?" * len(ids)) + ")", ids))
-    return data, links
+    # Finished spawns still belong to their parent but no longer affect activity.
+    for parent, child in links:
+        parents.setdefault(child, ("Codex", parent))
+    return data, links, parents
 
 
 def codex(now, cut):
-    data, links = _threads(cut)
+    data, links, parents = _threads(cut)
     rows = []
     child_ids = {child for _, child in links}
     for sid, cwd, title, stamp, file, source, prompt, branch, unread, tokens in data:
@@ -299,6 +302,7 @@ def codex(now, cut):
                     prompted,
                     branches=(branch,) if isinstance(branch, str) and branch else (),
                     transcript=str(path),
+                    parent=parents.get(sid),
                 ),
                 checks,
             )

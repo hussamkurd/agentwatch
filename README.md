@@ -1,66 +1,61 @@
-# AgentWatch
+# AgentWatch 2.0.0
 
-A macOS terminal dashboard for **Claude Code, Codex and Gemini CLI**. See which session needs an answer, preview finished work and return to a running agent without hunting through Terminal windows.
+Monitor **Claude Code, Codex, Gemini CLI and Google Antigravity CLI** from one macOS terminal. Find the agent waiting for you, read its last reply, and press **Enter** to pick up the conversation.
 
-[Install](#quick-start) · [User guide](docs/guide.md) · [Keyboard shortcuts](docs/shortcuts.md) · [400-session test](#how-it-handles-a-busy-day)
+[Quick start](#quick-start) · [Performance](#performance) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Updates and rollback](docs/updating.md)
 
-![AgentWatch separates a refund decision from active background work and two replies ready for review](docs/screenshots/dashboard.png)
+![AgentWatch separates a decision about a refund from active background work and two replies ready for review](docs/screenshots/dashboard.png)
 
-## How developers keep their focus
+## What you can do
 
-Imagine you're reviewing a checkout change while three other consoles are busy. Claude needs a refund policy decision. Gemini is still running a ranking check. Codex has finished the discount fix.
+| Goal | From the agent list |
+| --- | --- |
+| **Find what needs you** | Press **t** for Need Attention. Press **T** there to opt into automatic switching. Press **Space** to preview a reply. |
+| **Resume without losing your draft** | Press **Enter** to focus the selected agent. AgentWatch reconnects to its live pane when available. |
+| **Keep the list on one display** | Press **Shift+O** to choose the agent display. **Enter** switches the shared window. **Shift+W** returns the active pane to the list. |
+| **Understand the changes** | Read the branch and summary beneath the agent. Press **v** for Git changes and recorded test results. |
+| **Organize related work** | Search with **/**, group with **Shift+G**, pin with **p**. **x** archives an agent and its loaded subagents. **u** undoes that batch. |
+| **Copy output and open links** | Drag to copy in the agent console. Click an HTTP or HTTPS link to open it in your browser. |
+| **Hand off work** | With a configured SSH helper, **Shift+D** delegates the selected task and **Shift+M** starts a separate job. [Review what gets sent](docs/guide.md#delegate-to-opencode). |
 
-1. **Unblock the right task.** Read the question on `PAY-42` with **Space**. Open the console with **Enter** if you need to reply. Leave the ranking check running.
-2. **Get back to your review.** Press **Ctrl+B**, release, then **h**. Type `/SHOP-28` and press **Enter**. Press **v** to check the branch, files and recorded test result before opening your editor.
-3. **Keep the next interruption optional.** Pin the session with **p**. Leave notifications off during focused work, or enable them with **A** and jump to the latest alert with **!**.
+## Performance
 
-The dashboard keeps the ticket, project and task together. A recorded background check or linked job keeps the parent active, so an early reply doesn't send you straight into review.
+The recommended build is now **native Rust**. It runs without Python and reads the same saved sessions, names, pins and hidden rows as the Python fallback.
+
+![400-session snapshot benchmark. Rust took 15.80 ms versus 136.32 ms for Python and used 11.19 MiB versus 20.66 MiB of median peak resident memory.](docs/performance.svg)
+
+On one Apple Silicon Mac, the Rust release printed a 400-session snapshot **8.63× faster** and used **45.8% less peak memory**. These are medians from ten runs per build after warm-up. The test measures the dashboard’s one-shot report, excluding live models and their memory. [Method and reproduction steps](docs/rust.md#reproduce-the-benchmark)
 
 ## Quick start
 
-Use macOS, Git, Python 3.9+, tmux and at least one signed-in agent CLI. If needed, install Python and tmux with `brew install python tmux`. Start in a regular terminal outside tmux for the built-in pane shortcuts.
+Use macOS with the Xcode command line tools, a current stable Rust toolchain, Git, tmux and at least one signed-in agent CLI. With Homebrew, install missing tools using `brew install rust tmux`.
 
 ```sh
 git clone https://github.com/hussamkurd/agentwatch.git
 cd agentwatch
-python3 build.py
-./dist/agentwatch
+cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust/target
+./rust/target/release/agentwatch --version
+./rust/target/release/agentwatch
 ```
 
-Press **n** to choose a project and start an agent. Claude is selected first. Press **Tab** to change it. Already have sessions? Press **c** for Codex, **l** for Claude, **g** for Gemini or **a** for all.
+Start in a regular Terminal window outside tmux. Press **n** to choose a project and **Tab** to change agents. To filter existing sessions, use **c** for Codex, **l** for Claude, **g** for Gemini, **i** for Antigravity or **a** for all. Press **?** for help.
 
-![Codex filter with four sessions across projects and the selected checkout task](docs/screenshots/codex.png)
+[Install the shell command](docs/guide.md#optional-shell-installation) or [keep a Python fallback](docs/rust.md#python-fallback). Check `agentwatch --version` to see which build your shell runs.
 
-See the [agent context](docs/guide.md#agent-context) below each open console for recorded branches, checkout changes and the latest activity or reply.
+## One window or two
 
-Press **t** for [Need Attention](docs/guide.md#need-attention). Press **T** there to open the next pending session automatically after handling the current one and returning to the list.
+One window is the default. **Enter** opens the selected agent beside the list. To return to the full list, release **Ctrl+B**, then press **h**. Press **q** from the list to exit. Running agents stay in tmux.
 
-**Enter** opens the selected session beside the list. **o** opens it in its own Terminal window. A live AgentWatch pane reconnects to its running process. A history entry uses the provider's resume command when possible.
+![A Codex session with the compact AgentWatch sidebar and a sample console](docs/screenshots/split.png)
 
-![A Codex session with the compact AgentWatch sidebar on the left and a sample console on the right](docs/screenshots/split.png)
-
-Click the sidebar or press **Ctrl+B** then **h** for the full list. Press **q** from the list to return to your shell. Running agents stay in tmux.
-
-With a compatible SSH helper, [delegate to OpenCode](docs/guide.md#delegate-to-opencode) using **D** for the selected task or **M** for a new one.
-
-## Update an existing checkout
-
-From a clean `main` branch, run `sh update.sh`. This fetches `origin/main`, fast-forwards your checkout and runs the full test suite before replacing `dist/agentwatch`. Restart the dashboard to use the new build.
-
-See [updates, rollback and publishing](docs/updating.md) for verification steps and what to do if a test fails.
+Press **Shift+W** to use a second window, or **Shift+O** to choose its display and open the current session immediately. **Shift+N** creates an independent window without changing your usual layout. [Window controls by keyboard](docs/shortcuts.md#1-platform-and-keyboard)
 
 ## How it handles a busy day
 
-[The load check](tests/scale.py) passed with **400 rows across five projects**. It created 120 sample sessions per provider, 40 linked jobs and 32 live tmux panes backed by stand-in processes. It verified provider counts, search, reply preview, reconnection to the selected pane, process preservation, grouping and automatic refresh.
+The [interactive scale test](tests/scale.py) creates 360 synthetic provider sessions and 40 linked jobs across five projects. It checks searches, grouping, previews and refreshes, then reconnects to an existing pane and verifies that all 32 stand-in processes survived.
 
-![A 400-row test dashboard with four decisions above active work](docs/screenshots/scale.png)
+![A 400-row dashboard with four decisions above active work](docs/screenshots/scale.png)
 
-Run `python3 tests/scale.py` after building. This checks dashboard behavior with simulated records. It makes no model calls and doesn't measure the resources needed to run hundreds of models.
+[Run the native tests](docs/rust.md#verify-the-native-build) · [Update or roll back](docs/updating.md) · [Configure alerts, Jira and remote access](docs/guide.md)
 
-## Learn more
-
-- [Full user guide](docs/guide.md) covers installation, daily use, recovery, Jira, alerts, token estimates, remote access, delegation and troubleshooting.
-- [Shortcut sheet](docs/shortcuts.md) lists keys by where you're typing. Press **?** in the dashboard for built-in help.
-- [Verification](docs/guide.md#verify) explains how to run the test suites locally.
-
-Screenshots throughout this repository are rendered from live tmux captures using sample records, a temporary Git checkout and a simulated agent console. All ticket IDs, tasks and prices are examples.
+Screenshots use sample sessions, a temporary Git checkout and simulated agent consoles.

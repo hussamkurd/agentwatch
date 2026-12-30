@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-source = Path(__file__).resolve().parents[1] / "dist/agentwatch"
+source = Path(os.environ.get("AW_TEST_BINARY", Path(__file__).resolve().parents[1] / "dist/agentwatch")).resolve()
 reference = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 
 
@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as temp:
     link = home / "bin/agentwatch"
     link.parent.mkdir()
     link.symlink_to(binary)
+    for flag in ("--version", "-V"):
+        version = subprocess.check_output([link, flag], text=True, env=env, cwd=home, timeout=10)
+        assert version.strip() in ("agentwatch 2.0.0 (Rust)", "agentwatch 2.0.0 (Python)"), version
     out, err = check("--once")
     assert out == "No recent sessions\n" and "codex unavailable" in err
     assert "hours must be positive" in check("--hours", "0", code=2)[1]
@@ -92,6 +95,13 @@ with tempfile.TemporaryDirectory() as temp:
     assert "DEMO-123" in out and "Hidden prompt" not in out and "Outside cutoff" not in out
     assert out.index("Latest prompt") < out.index("Old prompt")
     assert "Outside cutoff" in check("--hours", "48")[0]
+    history = home / "custom"
+    history.mkdir()
+    env["CLAUDE_CONFIG_DIR"] = "~/custom"
+    (history / "history.jsonl").write_text(json.dumps({"sessionId": recent, "timestamp": now * 1000}) + "\n")
+    out, _ = check("--once")
+    assert out.index("Old prompt") < out.index("Latest prompt")
+    del env["CLAUDE_CONFIG_DIR"]
     db.execute("drop table interactions")
     db.execute("create table interactions(broken)")
     db.commit()

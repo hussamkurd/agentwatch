@@ -38,10 +38,15 @@ append(chat, id="123", type="user", content=[dict(text="Two")])
 
 
 @contextmanager
-def launch():
+def launch(command=None):
     pid, fd = pty.fork()
     if not pid:
         fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 120, 0, 0))
+        if command == "viewer":
+            (root / "tty").write_text(os.ttyname(0))
+            command = wait_for((root / "attach").read_text, "attach-session")
+        if command:
+            os.execl("/bin/zsh", "zsh", "-fc", command)
         os.execl(app, str(app))
 
     def console():
@@ -80,6 +85,21 @@ def quit_dashboard(target):
     wait_for(lambda: str(not private("list-clients")), "True")
 
 
+def viewer():
+    return private("list-clients", "-f", "#{m:aw-*,#{session_name}}", "-F", "#{pane_id}")
+
+
+@contextmanager
+def managed(target, *keys):
+    (root / "attach").write_text("")
+    (root / "tty").write_text("")
+    with launch("viewer"):
+        wait_for((root / "tty").read_text, "/dev/")
+        private("send-keys", "-t", target, *keys)
+        wait_for(viewer, "%")
+        yield
+
+
 try:
     with launch() as read:
         wait_for(read, b"AGENTWATCH")
@@ -94,6 +114,18 @@ try:
         wait_for(read, b"Updated taxes")
         wait_for(read, b"feature/two")
         assert private("display-message", "-p", "#{pane_id}") == side
+        append(transcript, type="assistant", message={"content": (
+            "Restored **904 of 916** connections. " + "Verified pool health. " * 20
+            + "\n| Pool | Count |\n|---|---|\n| East | 61 |\nRestore the remaining files?"
+        )})
+        wait_for(read, b"Restore the remaining files?")
+        assert private("show-options", "-v", "status") == "5"
+        assert "Restored 904 of 916" in private("display-message", "-p", "#{E:status-format[2]}")
+        assert "Verified pool" in private("display-message", "-p", "#{E:status-format[3]}")
+        assert private("display-message", "-p", "#{pane_id}") == side
+        append(transcript, type="assistant", message={"content": "Updated taxes again"})
+        wait_for(read, b"Updated taxes again")
+        assert private("show-options", "-v", "status") == "3"
         private("select-pane", "-t", first)
         private("send-keys", "-t", first, "g", "o")
         original = sorted(wait_for(panes, gemini).splitlines())
@@ -130,5 +162,75 @@ try:
         replacement = wait_for(panes, claude)
         assert not any(line.startswith(side + " ") for line in replacement.splitlines())
         quit_dashboard(current)
+    stub("osascript", '''if [ "$1" = "-l" ]; then echo '[[1,"Left",0,0,800,600],[2,"Right",800,0,1600,600]]'; exit; fi
+case "$3" in /dev/*) echo "$3" >> "$HOME/focus"; echo focused; exit;; esac
+echo "$3" >> "$HOME/attach"
+echo "$4 $5 $6 $7" >> "$HOME/positions"
+echo "placed $(cat "$HOME/tty")"''')
+    private("set-environment", "-g", "TERM_PROGRAM", "Apple_Terminal")
+    with launch() as first_read:
+        wait_for(first_read, b"AGENTWATCH")
+        first = home()
+        with managed(first, "g", "O", "Down", "Enter"):
+            live = viewer()
+            private("send-keys", "-t", live, "unfinished")
+            original = sorted(panes().splitlines())
+            private("send-keys", "-t", first, "q")
+            wait_for(lambda: str(not home()), "True")
+            wait_for(lambda: str("dashboard-" not in private("list-clients", "-F", "#{session_name}")), "True")
+            with launch() as read:
+                wait_for(read, b"2 windows")
+                current = home()
+                assert (root / "focus").read_text().splitlines() == [(root / "tty").read_text()]
+                private("send-keys", "-t", current, "r", "l", "Enter")
+                wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
+                private("send-keys", "-t", current, "g", "Enter")
+                wait_for(viewer, live)
+                assert private("list-panes", "-t", current, "-F", "#{pane_id}") == current
+                assert len((root / "attach").read_text().splitlines()) == 1
+                assert sorted(panes().splitlines()) == original
+                private("detach-client", "-s", private("display-message", "-p", "-t", live, "#{session_name}"))
+                with managed(current, "Enter"):
+                    assert viewer() == live
+                    assert (root / "positions").read_text().splitlines() == ["800 0 1600 600"] * 2
+                wait_for(lambda: str(not viewer()), "True")
+                private("send-keys", "-t", current, "W")
+                wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), live)
+                host = private("list-clients", "-t", current, "-F", "#{client_tty}")
+                assert host.startswith("/dev/")
+                wait_for(lambda: (root / "focus").read_text().splitlines()[-1], host)
+                assert private("display-message", "-p", "-t", live, "#{pane_active}") == "1"
+                assert "unfinished" in private("capture-pane", "-p", "-t", live)
+                private("select-pane", "-t", current)
+                (root / "attach").write_text("")
+                private("send-keys", "-t", current, "o", "W")
+                late = wait_for((root / "attach").read_text, "attach-session")
+                screen = lambda: private("capture-pane", "-p", "-t", current)
+                wait_for(screen, "One window")
+                with launch(f"({late}) && echo cancelled") as delayed:
+                    wait_for(delayed, b"cancelled")
+                assert not viewer()
+                assert private("display-message", "-p", "-t", live, "#{pane_active}") == "1"
+                private("select-pane", "-t", current)
+                session = "aw-11111111111111"
+                independent = private("new-session", "-ds", session, "-P", "-F", "#{pane_id}", "sleep 60")
+                with launch(f"exec tmux -L agentwatch-live attach-session -t {session}"):
+                    wait_for(viewer, independent)
+                    private("send-keys", "-t", current, "W", "Enter")
+                    wait_for(screen, "Two windows")
+                    private("send-keys", "-t", current, "W")
+                    wait_for(screen, "One window")
+                    assert viewer() == independent
+                wait_for(lambda: str(not viewer()), "True")
+                private("send-keys", "-t", current, "W", "Enter")
+                wait_for(screen, "Two windows")
+                with managed(current, "n", "Enter"):
+                    created = viewer()
+                    assert created != live
+                    wait_for(lambda: (root / "focus").read_text().splitlines()[-1], (root / "tty").read_text())
+                    private("send-keys", "-t", current, "W")
+                    wait_for(lambda: private("list-panes", "-t", current, "-f", "#{pane_active}", "-F", "#{pane_id}"), created)
+                    wait_for(lambda: (root / "focus").read_text().splitlines()[-1], host)
+                quit_dashboard(current)
 finally:
     private("kill-server")

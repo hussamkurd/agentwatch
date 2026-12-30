@@ -68,10 +68,12 @@ def panel(win, title, lines):
             }.get(key, 0)
 
 
-def actions(win, row, pinned, hidden):
+def actions(win, row, pinned, hidden, two_windows=False):
     options = [
-        ("Enter", "Open side pane", 10),
-        ("o", "Open standalone terminal", ord("o")),
+        ("Enter", "Switch agent window" if two_windows else "Open side pane", 10),
+        ("o", "Use separate window for all agents", ord("o")),
+        ("O", "Choose display for all agents", ord("O")),
+        ("W", "Return to side pane" if two_windows else "Use two windows", ord("W")),
         ("Space", "Preview last response", 32),
         ("D", "Delegate this task", ord("D")),
         ("R", "Remote control", ord("R")),
@@ -79,15 +81,26 @@ def actions(win, row, pinned, hidden):
         ("J", "Open Jira ticket", ord("J")),
         ("e", "Rename locally", ord("e")),
         ("p", "Unpin" if pinned else "Pin", ord("p")),
-        ("x", "Restore" if hidden else "Archive", ord("x")),
+        ("x", "Restore" if hidden else "Archive with subagents", ord("x")),
     ]
-    index = 0
+    return _choose(win, row, "ACTIONS · " + row.app, options)
+
+
+def choose_display(win, row, displays, previous):
+    options = []
+    for i, (number, (name, (x, y, right, bottom))) in enumerate(displays.items(), 1):
+        options.append((str(i), f"{name} · {right-x}×{bottom-y} · ({x}, {y})", number))
+    index = list(displays).index(previous) if previous in displays else 0
+    return _choose(win, row, "OPEN ON DISPLAY", options, index)
+
+
+def _choose(win, row, title, options, index=0):
     with _overlay(win):
         while True:
             win.erase()
             h, w = win.getmaxyx()
-            _put(win, 0, "ACTIONS · " + row.app, curses.A_BOLD)
-            _put(win, 1, task(row))
+            _put(win, 0, title, curses.A_BOLD)
+            _put(win, 1, task(row) if row else "Agent window")
             count = max(1, h - 5)
             first = max(0, index - count + 1)
             for i, (shortcut, label, _) in enumerate(options[first : first + count], first):
@@ -108,8 +121,10 @@ def actions(win, row, pinned, hidden):
                 index = (index - 1) % len(options)
             elif key in (curses.KEY_DOWN, "j"):
                 index = (index + 1) % len(options)
-            elif isinstance(key, str) and any(ord(key) == value for _, _, value in options):
-                return ord(key)
+            elif isinstance(key, str):
+                for shortcut, _, value in options:
+                    if key == shortcut or (key == " " and shortcut == "Space"):
+                        return value
 
 
 def edit(win, label, initial="", on_change=None):
@@ -147,19 +162,29 @@ def help_screen(win):
         win,
         "AGENTWATCH · SHORTCUTS",
         [
-            "Find and organize",
+            "1 · Navigation",
+            "Uppercase = Shift + letter. Ctrl is Control on Mac, Windows and Linux keyboards.",
+            "↑↓ or k/j move · Page Up/Down scroll · ? help · m actions · Esc clear or quit · q quit",
+            "",
+            "2 · Find and organize",
             "/ search · Ctrl+U clear · G group by status, project, ticket or agent",
             "t Need Attention · T toggle Auto in that tab",
-            "Tab filter · a all · c Codex · l Claude · g Gemini",
-            "e rename · p pin · d reviewed · x archive · X section · H hidden · u undo",
+            "Tab filter · a all · c Codex · l Claude · g Gemini · i Antigravity",
+            "e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo",
             "",
-            "Inspect",
+            "3 · Inspect",
             "m actions · Space answer · v Git · J Jira · U daily usage",
             "A toggle desktop notifications · ! jump to latest alert",
             "",
-            "Start and resume",
-            "Enter side · o window · n new side · N new window · R remote",
+            "4 · Start and resume",
+            "W use two windows or return and focus the side pane",
+            "O choose display for all agents · click or Enter to switch",
+            "Enter open · o window · n new agent · N new window · R remote",
             "D delegate this task · M new job · r refresh · b close side",
-            "Ctrl+B then h returns to the list. Ctrl+B then q returns to your shell.",
+            "",
+            "5 · Agent console",
+            "Drag to copy · Click a web link to open it · Cmd+V to paste",
+            "Ctrl+B then Shift+O display · h list · q shell · Shift+N new window · Shift+D delegate",
+            "Window placement, desktop alerts and link opening require macOS.",
         ],
     )

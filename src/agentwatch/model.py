@@ -120,8 +120,10 @@ def rollup(rows, links):
         yield row
 
 
-AGENTS = ("Claude", "Codex", "Gemini")
-DELEGATES = (*AGENTS, "OpenCode")
+COMMON = ("Claude", "Codex", "Gemini")
+AGENTS = (*COMMON, "Antigravity")
+DELEGATES = (*COMMON, "OpenCode")
+PROVIDERS = (*AGENTS, "OpenCode")
 
 
 GROUP = {

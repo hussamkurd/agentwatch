@@ -1,36 +1,43 @@
-# AgentWatch user guide
+# AgentWatch 2.0.0 user guide
 
-[Overview](../README.md) · [All keyboard shortcuts](shortcuts.md) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
+[Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
-Track local Claude Code, Codex, Gemini CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The command needs Python 3.9 or later and tmux for interactive controls. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
 ## Build and run
 
-Check `python3 --version`, `git --version` and `tmux -V`. If you use Homebrew, `brew install python tmux` supplies Python and tmux. Run your chosen CLI directly once to sign in and confirm it works. Open a regular macOS terminal outside tmux.
+Use a current stable Rust toolchain, the Xcode command line tools, Git and tmux. With Homebrew, install missing dependencies using `brew install rust tmux`. Run your chosen agent CLI once to sign in. Start in macOS Terminal outside tmux.
 
 ```sh
 git clone https://github.com/hussamkurd/agentwatch.git
 cd agentwatch
-python3 build.py
-./dist/agentwatch
+cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust/target
+./rust/target/release/agentwatch --version
+./rust/target/release/agentwatch
 ```
 
-The build produces a self-contained executable Python archive. You can move it to another folder or use a symlink. Keep it in place while the dashboard is running because tmux launches the same file for new windows, links and Mac mini jobs. Start a fresh dashboard after updating the file.
-
-For a one-time report, run `./dist/agentwatch --once --hours 48`. Use `--hours 48` alone for an interactive dashboard with a longer recent activity window. The default is 24 hours. Use `--help` to see command options.
+Expect `agentwatch 2.0.0 (Rust)`. Keep the executable in place while the dashboard runs. It starts itself again for agent windows, links and remote jobs. For a one-time report, add `--once --hours 48`. Use `--hours 48` alone for a longer interactive window. The default is 24 hours.
 
 ### Optional shell installation
 
-The following commands replace any existing file at `~/.local/bin/agentwatch`. Skip this step if you prefer to run from the checkout.
+Run these commands from the checkout after building. First check `command -v agentwatch`. If you already have a wrapper or symlink, [update its target](updating.md#update-the-native-build) to preserve local settings. The commands below install a new standalone copy.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
-install -m 755 dist/agentwatch "$HOME/.local/bin/agentwatch"
+if [ ! -e "$HOME/.local/bin/agentwatch" ] && [ ! -L "$HOME/.local/bin/agentwatch" ]; then
+    install -m 755 rust/target/release/agentwatch "$HOME/.local/bin/agentwatch"
+fi
 export PATH="$HOME/.local/bin:$PATH"
-agentwatch
+agentwatch --version
 ```
 
-Keep the export line in your shell profile if needed for later terminals. Examples below use `agentwatch`. Substitute `./dist/agentwatch` when running from the checkout.
+Keep the export line in your shell profile if needed. Examples below use `agentwatch`. Substitute `./rust/target/release/agentwatch` when running from the checkout. The [Python fallback](rust.md#python-fallback) can coexist under `agentwatch-python`. Quit the current list before switching versions.
+
+## Google agents
+
+Press **g** for Gemini CLI or **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
+
+AgentWatch reads Antigravity’s local CLI summary database for recent conversations with a local workspace. It displays the title, project, activity time and reported status. Idle does not imply an unread reply. Antigravity IDE history, full transcript previews and token counts are outside this integration. Install `agy` on your PATH to open conversations.
 
 ## Review a Codex task
 
@@ -42,7 +49,7 @@ The screenshots use fictional local sessions. To follow along, substitute a tick
 
 On a wide dashboard, **@branch** appears beside the ticket when the conversation records a branch. The selected row shows recent session branches and the current checkout. Press **v** for file details and **Space** for the full available reply.
 
-Open an agent with **Enter** or **o**. In the private AgentWatch terminal, two read-only lines follow the open agent even if you highlight another ticket. The first shows the ticket or provider, recorded branches and the checkout. The second shows current activity, an excerpt of the last assistant reply, or the task title. The dashboard refreshes the strip while it runs. Existing user-managed tmux sessions keep their own status bar.
+Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a read-only strip follows the open agent even if you highlight another ticket. The first shows the ticket or provider, recorded branches and the checkout. The next one to three lines wrap the latest reply to the terminal width, keeping current activity visible. An ellipsis marks omitted text. Return with **Ctrl+B**, then **h**, and press **Space** to read the available reply. Without a reply, the strip shows activity or the task title. The dashboard refreshes the strip while it runs. Existing user-managed tmux sessions keep their own status bar.
 
 **Session** lists up to three recent branches found in provider metadata or recorded Codex branch switches. **Checkout** covers shared files, including untracked names. Its line totals compare tracked text with HEAD. For each locally available session branch, **v** also compares committed changes from its common ancestor with the cached origin default branch, falling back to local main or master. It lists up to 20 committed paths per branch. A clean checkout can still have branch commits. Other people or agents may have changed the same files. AgentWatch never fetches a branch or attributes shared edits to one author.
 
@@ -50,7 +57,7 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, two r
 
 Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.
 
-**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the side pane. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
+**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the current layout. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
 
 Auto waits when the queue is empty. It never types or approves a request. Switch it off with **T** to choose manually. Searching, leaving the tab or a failed open also turns it off.
 
@@ -74,7 +81,7 @@ Press **a** to include all providers. Press **/**, type `SHOP-28` and press **En
 
 ![Git panel showing feature/storefront and two changed files](screenshots/git.png)
 
-**5. Follow up or finish.** Close the panel and press **Enter** to ask Codex a follow-up. Click the sidebar to return. For extra room use **o** from the list. After reviewing a ready reply, press **d**. This changes your local review state without merging code or changing Jira.
+**5. Follow up or finish.** Close the panel and press **Enter** to ask Codex a follow-up. Click the open session’s row or empty sidebar space to return. For extra room use **o** from the list. After reviewing a ready reply, press **d**. This changes your local review state without merging code or changing Jira.
 
 ![Compact sidebar beside the simulated Codex console](screenshots/split.png)
 
@@ -104,17 +111,27 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 
 | In the list | Action |
 | --- | --- |
-| `n` | Pick an agent and project for the side pane |
+| `n` | Pick an agent and project for the current layout |
 | `N` | Open Terminal immediately and choose an agent and project there |
 | `D` | Delegate the selected session’s task with its project locked |
 | `M` | Choose a project for a separate new remote job |
-| Enter or click a row | Open that session on the right |
-| `o` | Open the selected session in its own Terminal window |
+| Enter or click a row | Open that session in the current layout |
+| `o` | Use a separate Terminal window for the selected and subsequent sessions |
+| `W` | Switch between one window and a reusable second window |
+| `O` | Choose a display for the selected and subsequent sessions |
 | `R` | Start the remote control flow for local Claude or Codex |
+
+**A fresh launch starts in one window.** If you quit the dashboard while its shared agent window is open, relaunching on the private server reconnects to that window. Independent windows stay separate. Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. Press **Enter** on a row to bring its Terminal tab forward for typing, even when that conversation is already open. Moving the highlight or refreshing the list leaves keyboard focus alone. If macOS cannot confirm focus, click the agent window before typing. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
+
+Closing the agent window leaves the dashboard in two-window mode. Click another row or press **Enter** to reopen it on the chosen display if available. Press **Shift+W** to return to one window, even while the second window is opening or after it closes. The dashboard moves the open conversation beside the list and focuses it immediately, preserving your draft. The **Return to side pane** action in the **m** menu does the same. Both **o** and **Shift+O** enable two windows immediately. Click another agent’s name or press **Enter** to switch that window to the new conversation. Press **m** to see the current Enter action and change the layout. **Shift+N** opens an independent picker without changing the layout.
+
+To watch the list on one screen and work on another, highlight a session and press **Shift+O**. Pick a display with the arrow keys and press **Enter**. Press **Esc** to cancel. The picker shows usable sizes and coordinates so you can distinguish displays with identical names. The display choice survives a dashboard restart when the shared window stays open.
+
+AgentWatch moves only the newly opened Terminal window. The list stays in place and continues refreshing. With one display or a disconnected target, the session opens in a regular window. macOS may adjust window bounds to fit the menu bar, Dock and Terminal character grid. Use extended displays to see different content on each screen. Screen names and positions are read from macOS on demand and never saved in the project.
 
 Claude is selected first. Use Tab or the left and right arrows to change agent. Search by typing, or enter a folder path. Use the up and down arrows and press Enter to confirm. Escape cancels. Allow macOS Terminal automation when prompted if you want standalone windows.
 
-When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the sidebar or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
+To move the active side pane to a display, press **Ctrl+B**, release, then **Shift+O**. From the list use **Shift+O** directly. When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the open session’s row or empty sidebar space or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
 
 ## Return to your shell
 
@@ -122,15 +139,21 @@ Press **q** from the list to return to your original shell. **Escape** clears an
 
 ## Recover running work
 
-Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. Detach first if you want to move that process into the sidebar.
+Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only one private dashboard can be attached at once. Quit with q, launch again and select a live row to reconnect to the same process. A history row resumes a saved conversation when possible. Closing a standalone window detaches its client. For a window opened before this update, close that Terminal window first so its session can move into the sidebar.
 
-Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
+Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex and Antigravity agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
 
 ## Review and organize
 
-- Use arrows or j/k to move, Tab to filter, and a/c/l/g for all, Codex, Claude or Gemini. Use r to refresh and q to quit.
+- Use arrows or j/k to move, Tab to filter, and a/c/l/g/i for all, Codex, Claude, Gemini CLI or Antigravity CLI. Use r to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
-- Use d to mark the displayed revision reviewed until the dashboard closes. Use x to hide a row, X to hide its visible section, H to view hidden rows and x again to restore. Use u to undo the last visibility change. These actions leave the conversation and running agent alone.
+- Use d to mark the displayed revision reviewed until the dashboard closes. Press **x** to hide the selected agent and all its loaded subagents, including nested agents and linked jobs outside the current search or filter. **Shift+X** hides the visible section. **Shift+H** shows hidden rows, where **x** restores one row. Press **u** once to undo the whole action. Previously hidden agents stay hidden. These actions leave the conversation and running agent alone.
+
+### Copy agent output
+
+In the side pane or separate agent window, drag across the text and release to copy it. Paste with **Command+V** in macOS Terminal. The selection also remains in the tmux paste buffer. Selecting a link copies its displayed text. Click without dragging to open an HTTP or HTTPS link, including a labeled hyperlink.
+
+Start AgentWatch outside tmux for these gestures. Its private server reserves the primary mouse button for selection and links, including when the agent requests mouse input. Use the keyboard for agent controls. If you launch inside your own tmux session, your existing mouse and clipboard bindings apply.
 
 ### Jira and links
 
@@ -141,7 +164,7 @@ export AGENTWATCH_JIRA_URL="https://jira.example.org"
 agentwatch
 ```
 
-Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click supported web links in the agent pane to open them in your browser. The first click on the sidebar restores the full list.
+Press **J** or click a ticket to open its browse page. AgentWatch infers the key from the title, prompt, folder or branch. It needs one unambiguous key. The dashboard status describes agent activity independently of the Jira workflow. Click another session’s name to switch directly. Click the open session’s row or empty sidebar space to restore the full list.
 
 ## Interpret the evidence
 
@@ -185,7 +208,7 @@ Install a version of `delegate-ssh` that supports `check --agent opencode` and `
 3. Choose **1** for the prompt alone, **2** to let OpenCode read a copy, or **3** for edits to a copy. The compatible helper disables project configuration and shell access. Tool permissions depend on the trusted host's configuration. Check the files and destination before answering **y**.
 4. Find the job under **All** or **Mini**. Reopen it to collect results or retry a connection failure on the original host. A failed run shows **Stopped**. Review any patch manually.
 
-OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex or Gemini.
+OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex, Gemini or Antigravity.
 
 ### Local data
 
@@ -196,7 +219,7 @@ AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `
 | Symptom | What to check |
 | --- | --- |
 | Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **r**. Check the CLI account, log directory and `--hours` setting. |
-| Side pane stays open | Release Control and B before typing lowercase **h**. Click the sidebar, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
+| Side pane stays open | Release Control and B before typing lowercase **h**. Click the open session’s row or empty sidebar space, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
 | **N** or **D** types a letter | The agent has focus. Use **Ctrl+B** then **Shift+N** or **Shift+D** on the private server. |
 | No standalone window | Check macOS Automation permission for the calling app to control Terminal. Verify that the executable still exists at the launch path. |
 | Delegation cannot start | Select a source with a task and valid project directory. Verify the external helper and SSH destination. Use the saved thread if the live pane lacks an ID. |
@@ -206,9 +229,13 @@ AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `
 
 ## Update or uninstall
 
-Quit the dashboard. In the cloned repository run `git pull --ff-only` and `python3 build.py`. If you installed the executable, repeat the install command and relaunch. To uninstall, remove only the executable you installed and any shell configuration you added for it. Local state remains in the directory described above. End any running agents and remote services separately when finished.
+Quit the dashboard with **q** from the list. Follow the [update and rollback guide](updating.md) for your runtime. Confirm the result with `agentwatch --version`. To uninstall, remove only the executable you installed and any shell configuration you added for it. Local state remains in the directory described above. End any running agents and remote services separately when finished.
 
 ## Verify
+
+For Rust, follow the [native verification instructions](rust.md#verify-the-native-build). The [snapshot benchmark](rust.md#reproduce-the-benchmark) compares time and memory across both builds.
+
+To test the Python fallback separately, run the following from the repository root.
 
 ```sh
 python3 build.py

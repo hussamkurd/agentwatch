@@ -15,13 +15,13 @@ from contextlib import suppress
 from urllib.parse import urlsplit
 
 from .mini import JOB_ID
-from .model import AGENTS, DELEGATES, Row, clean
+from .model import AGENTS, PROVIDERS, Row, clean
 from .paths import EXECUTABLE, STATE
-from .view import clip, short_title
+from .view import clip, reply_lines, short_title
 
 
 def _binary(app):
-    binary = shutil.which(app.lower())
+    binary = shutil.which("agy" if app == "Antigravity" else app.lower())
     if not binary:
         raise ValueError(app + " CLI not found")
     return binary
@@ -33,6 +33,8 @@ def command(row: Row):
     if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", row.sid):
         raise ValueError("Invalid session UUID")
     binary = _binary(row.app)
+    if row.app == "Antigravity":
+        return [binary, "--conversation", row.sid]
     if row.app == "Codex":
         action = "resume"
     else:
@@ -47,24 +49,127 @@ def tm(*args):
     return p.stdout.strip()
 
 
+SCREENS = """
+ObjC.import("AppKit")
+const screens = $.NSScreen.screens
+const top = screens.objectAtIndex(0).frame.size.height
+const result = []
+for (let i = 0; i < screens.count; i++) {
+    const screen = screens.objectAtIndex(i)
+    const id = ObjC.unwrap(screen.deviceDescription.objectForKey("NSScreenNumber"))
+    const frame = screen.visibleFrame
+    const x = frame.origin.x, y = top - frame.origin.y
+    result.push([id, ObjC.unwrap(screen.localizedName),
+                 ...[x, y - frame.size.height, x + frame.size.width, y].map(Math.round)])
+}
+JSON.stringify(result)
+"""
+
+
+def displays():
+    try:
+        data = subprocess.check_output(
+            ["/usr/bin/osascript", "-l", "JavaScript", "-e", SCREENS],
+            text=True, stderr=subprocess.DEVNULL, timeout=5,
+        )
+        result = {}
+        for number, name, left, top, right, bottom in json.loads(data):
+            if (isinstance(name, str) and all(type(n) is int for n in (number, left, top, right, bottom))
+                    and right > left and bottom > top):
+                result[number] = (clean(name), (left, top, right, bottom))
+        return result
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError):
+        return {}
+
+
 TERMINAL_SCRIPT = """on run argv
     tell application "Terminal"
-        do script (item 1 of argv)
+        if (count argv) is 5 then set previousIDs to id of every window
+        set agentTab to do script (item 1 of argv)
         activate
+        if (count argv) is 5 then
+            try
+                set agentTTY to tty of agentTab
+                repeat with candidate in windows
+                    if (id of candidate) is not in previousIDs and (count tabs of candidate) is 1 then
+                        if tty of selected tab of candidate is agentTTY then
+                            set {x1, y1, x2, y2} to items 2 thru 5 of argv
+                            set bounds of candidate to {x1 as integer, y1 as integer, x2 as integer, y2 as integer}
+                            return "placed " & agentTTY
+                        end if
+                    end if
+                end repeat
+            end try
+        end if
+        return "opened " & (tty of agentTab)
     end tell
 end run"""
 
 
-def terminal(name):
+FOCUS_SCRIPT = """on run argv
+    set targetTTY to item 1 of argv
+    tell application "Terminal"
+        repeat with candidate in windows
+            repeat with agentTab in tabs of candidate
+                if tty of agentTab is targetTTY then
+                    if miniaturized of candidate then set miniaturized of candidate to false
+                    set selected of agentTab to true
+                    set frontmost of candidate to true
+                    activate
+                    repeat 8 times
+                        if frontmost and (tty of selected tab of front window is targetTTY) then return "focused"
+                        delay 0.05
+                    end repeat
+                    return "unfocused"
+                end if
+            end repeat
+        end repeat
+    end tell
+end run"""
+
+
+def focus_terminal(tty):
+    try:
+        result = subprocess.run(
+            ["/usr/bin/osascript", "-e", FOCUS_SCRIPT, tty],
+            capture_output=True, text=True, timeout=3,
+        )
+        return result.returncode == 0 and result.stdout.strip() == "focused"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def focus_host(pane, *, picker=False):
+    # A tmux pane can be visible in several clients. Only raise a unique host.
+    try:
+        if not picker and tm("display-message", "-p", "-t", pane, "#{TERM_PROGRAM}") != "Apple_Terminal":
+            return True
+        tty = tm("list-clients", "-t", pane, "-F", "#{client_tty}")
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+    return not tty or ("\n" not in tty and focus_terminal(tty))
+
+
+def terminal(name, bounds=None, shared=False):
     socket = tm("display-message", "-p", "#{socket_path}")
     # zsh expands unquoted =name as an executable lookup before tmux sees it.
     if not re.fullmatch(r"aw-[0-9a-f]{14}", name):
         raise ValueError("Invalid window ID")
-    attach = (
-        shlex.join([shutil.which("tmux"), "-S", socket, "attach-session", "-t"]) + f" '={name}'"
-    )
+    mux = [shutil.which("tmux"), "-S", socket]
+    if shared and private_tmux():
+        # A cancelled or superseded Terminal launch must not attach late.
+        token = uuid.uuid4().hex
+        tm("set-option", "-g", "@aw_pending", token)
+        condition = "#{==:#{@aw_pending}," + token + "}"
+        # exec preserves the shell PID as the identity of the tmux client.
+        attach = shlex.join([*mux, "if-shell", "-F", condition]) + (
+            ' "set-option -g @aw_viewer_pid $$ ; set-option -gu @aw_pending ; '
+            f'attach-session -t ={name}"'
+        )
+    else:
+        attach = shlex.join([*mux, "attach-session", "-t"]) + f" '={name}'"
     p = subprocess.run(
-        ["/usr/bin/osascript", "-e", TERMINAL_SCRIPT, "exec " + attach],
+        ["/usr/bin/osascript", "-e", TERMINAL_SCRIPT, "exec " + attach, *map(str, bounds or ())],
         text=True,
         capture_output=True,
         check=False,
@@ -72,6 +177,8 @@ def terminal(name):
     )
     if p.returncode:
         raise ValueError("Terminal failed: " + p.stderr.strip())
+    result, _, tty = p.stdout.strip().partition(" ")
+    return result == "placed", tty
 
 
 def _layout(fields):
@@ -99,15 +206,18 @@ def tag_agent(pane, key, cwd):
 
 
 def new_id(app, sid):
-    # Codex assigns its own ID. Keep the PTY addressable without guessing a thread.
-    return "live-" + sid if app == "Codex" else sid
+    # Codex and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
+    return "live-" + sid if app in ("Codex", "Antigravity") else sid
 
 
 class Panes:
     def __init__(self):
+        self.viewer = None
+        self.shared_pane = None
+        self.attaching_until = 0
         self.contexts = {}
-        self.visible = set()
-        self.expanded = None
+        self.visible = {}
+        self.status_height = None
         self.opened = {}
         self.windows = {}
         self.home = os.environ.get("TMUX_PANE")
@@ -126,21 +236,21 @@ class Panes:
                 "-f",
                 "#{@aw_agent}",
                 "-F",
-                "#{pane_id} #{session_name} #{window_active} #{@aw_agent}",
+                "#{pane_id} #{session_name} #{window_active} #{window_width} #{@aw_agent}",
             )
         except (ValueError, OSError, subprocess.TimeoutExpired):
             return rows
-        opened, windows, visible = {}, {}, set()
+        opened, windows, visible = {}, {}, {}
         known = {row.identity for row in rows}
         result = list(rows)
         for record in records.splitlines():
             try:
-                pane, name, active, tag = record.split(" ", 3)
+                pane, name, active, width, tag = record.split(" ", 4)
                 key, cwd, started = json.loads(tag)
                 app, sid = key[:2]
                 key = tuple(key)
                 if (
-                    app not in DELEGATES
+                    app not in PROVIDERS
                     or not isinstance(cwd, str)
                     or not isinstance(sid, str)
                     or (app not in AGENTS and not JOB_ID.fullmatch(sid))
@@ -150,7 +260,7 @@ class Panes:
                 started = float(started)
                 opened[key] = pane
                 if active == "1":
-                    visible.add(pane)
+                    visible[pane] = max(12, int(width) - 2)
             except (TypeError, ValueError):
                 continue
             if re.fullmatch(r"aw-[0-9a-f]{14}", name):
@@ -179,6 +289,7 @@ class Panes:
             return
         by_id = {row.identity: row for row in rows}
         current = {}
+        height = 1
         for key, pane in self.opened.items():
             if pane not in self.visible or key[:2] not in by_id:
                 continue
@@ -188,22 +299,31 @@ class Panes:
             if info.preview:
                 summary = "Last reply · " + info.preview
             if info.activity and row.status == "Working":
-                summary = "Now · " + info.activity
+                summary = "Now · " + info.activity + (" · " + summary if info.preview else "")
             title = (row.key or row.app) + " · " + git.context(row)
-            context = tuple(clip(clean(s), 300).replace("#[", "＃[") for s in (title, summary))
-            if self.contexts.get(pane) != context:
+            lines = reply_lines(summary, self.visible[pane])
+            context = tuple(clean(s).replace("#[", "＃[") for s in [clip(title, 512), *lines])
+            count = len(context) + 1
+            if pane not in self.windows:
+                height = count
+            state = (pane in self.windows, context)
+            if self.contexts.get(pane) != state:
+                args = []
+                for index, name in enumerate(("@aw_branch", "@aw_work", "@aw_more", "@aw_last")):
+                    value = context[index] if index < len(context) else ""
+                    args.extend(["set-option", "-p", "-t", pane, name, value, ";"])
+                if pane in self.windows:
+                    args.extend(["set-option", "-t", pane, "status", str(count), ";"])
                 try:
-                    tm("set-option", "-p", "-t", pane, "@aw_branch", context[0],
-                       ";", "set-option", "-p", "-t", pane, "@aw_work", context[1])
+                    tm(*args[:-1])
                 except (ValueError, OSError, subprocess.TimeoutExpired):
                     continue
-            current[pane] = context
+            current[pane] = state
         self.contexts = current
-        expanded = any(pane not in self.windows for pane in self.visible)
-        if self.expanded != expanded and self.home:
+        if self.status_height != height and self.home:
             with suppress(ValueError, OSError, subprocess.TimeoutExpired):
-                tm("set-option", "-t", self.home, "status", "3" if expanded else "1")
-                self.expanded = expanded
+                tm("set-option", "-t", self.home, "status", str(height))
+                self.status_height = height
 
     def _key(self, row, active, remote=False, prefer_remote=True):
         key = (row.app, row.sid)
@@ -220,18 +340,108 @@ class Panes:
             raise ValueError("Restart agentwatch in tmux to split")
         return tm("display-message", "-p", "-t", self.home, "#{window_active} #{pane_active}") == "1 1"
 
-    def hide_side(self):
+    def hide_side(self, identity=None):
         if not self.home or not self.opened:
             return False
         visible = tm("list-panes", "-t", self.home, "-F", "#{pane_id}").splitlines()
-        for pane in self.opened.values():
-            if pane in visible:
+        for key, pane in self.opened.items():
+            if pane in visible and (identity is None or key[:2] == identity):
                 tm("break-pane", "-d", "-s", pane)
                 tm("select-pane", "-t", self.home)
                 return True
         return False
 
-    def standalone(self, row, argv=None):
+    def _managed_client(self):
+        clients = tm(
+            "list-clients", "-f", "#{==:#{client_pid},#{@aw_viewer_pid}}",
+            "-F", "#{client_tty} #{session_name} #{@aw_target}",
+        )
+        for line in clients.splitlines():
+            tty, name, *target = line.split()
+            if target == [tty, name] and name in self.windows.values():
+                return tty, name
+
+    def recover_viewer(self):
+        if private_tmux():
+            tm("set-option", "-gu", "@aw_pending")
+            self.viewer = self._managed_client()
+        if self.viewer:
+            self.shared_pane = next(p for p, name in self.windows.items() if name == self.viewer[1])
+            display = tm("show-options", "-gqv", "@aw_display")
+            return True, int(display) if display.isdecimal() else None
+        return False, None
+
+    def remember_display(self, display):
+        if private_tmux():
+            tm("set-option", "-g", "@aw_display", "" if display is None else str(display))
+
+    def viewer_attached(self, *, closing=False):
+        if not self.viewer:
+            return False
+        tty, name = self.viewer
+        connecting = not closing and time.monotonic() < self.attaching_until
+        if private_tmux():
+            # Settle pending launches before taking the live client snapshot.
+            if connecting and tm("show-options", "-gqv", "@aw_pending"):
+                raise ValueError("Agent window is connecting · try again shortly")
+            if not connecting and self.attaching_until:
+                tm("set-option", "-gu", "@aw_pending")
+            attached = self._managed_client() == self.viewer
+        else:
+            attached = f"{tty} {name}" in tm(
+                "list-clients", "-F", "#{client_tty} #{session_name}"
+            ).splitlines()
+            if connecting and not attached:
+                raise ValueError("Agent window is connecting · try again shortly")
+        self.attaching_until = 0
+        if not attached:
+            self.viewer = None
+        return attached
+
+    def close_viewer(self):
+        if private_tmux():
+            tm("set-option", "-gu", "@aw_pending")
+        if self.viewer_attached(closing=True):
+            tm("detach-client", "-t", self.viewer[0])
+            self.viewer = None
+
+    def _set_viewer(self, tty, name):
+        if private_tmux():
+            tm("set-option", "-g", "@aw_target", f"{tty} {name}")
+        self.viewer = (tty, name)
+
+    def return_to_side(self):
+        pane = self.shared_pane
+        self.close_viewer()
+        self.shared_pane = None
+        if not pane or pane not in self.windows:
+            return None
+        layout = _layout("#{pane_id} #{window_id}")
+        if pane not in layout or tm("display-message", "-p", "-t", pane, "#{session_attached}") != "0":
+            return None
+        self._dock(layout, pane)
+        return next((key[:2] for key, value in self.opened.items() if value == pane), None)
+
+    def _attach(self, pane, bounds, shared):
+        name = self.windows[pane]
+        if shared and self.viewer_attached():
+            tty, previous = self.viewer
+            if previous != name:
+                tm("switch-client", "-c", tty, "-t", "=" + name)
+                self._set_viewer(tty, name)
+            placed = True
+        else:
+            placed, tty = terminal(name, bounds, shared)
+            if shared and tty.startswith("/dev/"):
+                self._set_viewer(tty, name)
+                self.attaching_until = time.monotonic() + 3
+        if shared:
+            self.shared_pane = pane
+        if tty.startswith("/dev/") and not focus_terminal(tty):
+            return None
+        return placed
+
+    def standalone(self, row, argv=None, bounds=None, shared=False):
         if not self.home:
             raise ValueError("Start AgentWatch in tmux")
         active = _layout("#{pane_id} #{session_id}")
@@ -242,8 +452,7 @@ class Panes:
         if pane in active:
             previous = self.windows.get(pane)
             if previous and tm("display-message", "-p", "-t", pane, "#{session_name}") == previous:
-                terminal(previous)
-                return
+                return self._attach(pane, bounds, shared)
             # Move the live PTY to an independent session, preserving the process.
             empty = tm(*create, "/bin/sleep", "120")
             tm("join-pane", "-d", "-s", pane, "-t", empty)
@@ -255,12 +464,12 @@ class Panes:
             if argv is None:
                 argv = command(row)
             pane = tm(*create, sys.executable, "-c", RUN_SESSION, row.cwd, *argv)
-            if reuse:
+            if reuse or shared:
                 tag_agent(pane, key, row.cwd)
             self.opened[key] = pane
         self.windows[pane] = name
         try:
-            terminal(name)
+            return self._attach(pane, bounds, shared)
         except (ValueError, OSError, subprocess.TimeoutExpired):
             if row.app == "New":
                 with suppress(ValueError, OSError, subprocess.TimeoutExpired):
@@ -269,7 +478,7 @@ class Panes:
                         del self.opened[key], self.windows[pane]
             raise
 
-    def delegation_source(self, rows, selected):
+    def active_source(self, rows, selected):
         active = tm("list-panes", "-t", self.home, "-f", "#{pane_active}", "-F", "#{pane_id}")
         if active == self.home:
             return selected
@@ -280,7 +489,7 @@ class Panes:
                 or self.opened.get(row.identity + ("remote",)) == active
             ):
                 return row
-        raise ValueError("Session unavailable · select it in the list to delegate")
+        raise ValueError("Session unavailable · select it in the list")
 
     def delegate(self, app, cwd, title, source=None):
         row = Row(app, "Working", time.time(), cwd, "Delegate", str(uuid.uuid4()), "")
@@ -296,15 +505,20 @@ class Panes:
             ],
         )
 
-    def new(self, app, cwd):
+    def new(self, app, cwd, shared=False, bounds=None):
         sid = str(uuid.uuid4())
         row = Row(app, "Working", time.time(), cwd, "New agent", new_id(app, sid), "")
-        self.show(row, new_command(app, sid))
+        if shared:
+            focused = self.standalone(row, new_command(app, sid), bounds, shared=True) is not None
+        else:
+            self.show(row, new_command(app, sid))
+            focused = focus_host(self.home)
+        return row.identity, focused
 
     def new_window(self, current, hours, hidden):
         sid = str(uuid.uuid4())
         row = Row("New", "Idle", time.time(), os.getcwd(), "Project picker", sid, "")
-        self.standalone(
+        return self.standalone(
             row,
             [
                 sys.executable,
@@ -319,7 +533,7 @@ class Panes:
         )
 
     def remote(self, row):
-        if row.mini or row.app == "Gemini":
+        if row.mini or row.app not in ("Claude", "Codex"):
             raise ValueError("Remote control only supports local Claude and Codex")
         binary = command(row)[0]
         if row.app == "Claude":
@@ -349,6 +563,10 @@ class Panes:
                 raise ValueError("Folder unavailable: " + row.cwd)
             if argv is None:
                 argv = command(row)
+        self._dock(layout, target, row, key, argv)
+
+    def _dock(self, layout, target, row=None, key=None, argv=None):
+        window = layout[self.home]
         for pane in self.opened.values():
             if layout.get(pane) == window:
                 tm("break-pane", "-d", "-s", pane)
@@ -356,8 +574,8 @@ class Panes:
         side = min(52, max(26, round(width * 0.30)))
         size = str(max(12, width - side - 1))
         if target in layout:
-            self.windows.pop(target, None)
             tm("join-pane", "-h", "-l", size, "-s", target, "-t", self.home)
+            self.windows.pop(target, None)
         else:
             # Separate argv entries keep shell syntax out of the command.
             target = tm(
@@ -432,26 +650,21 @@ def mouse_setup():
     # These settings apply only to the private AgentWatch server.
     tm("set-option", "-g", "mouse", "on")
     tm("set-option", "-g", "word-separators", " ")
-    forward = "select-pane -t = ; send-keys -M"
+    tm("set-option", "-s", "copy-command", "/usr/bin/pbcopy")
+    tm("bind-key", "-n", "MouseDown1Pane", "if-shell", "-F", "-t", "=", "#{@aw_home}",
+       "select-pane -t = ; send-keys -M", "select-pane -t =")
+    # tmux ends a drag with MouseDragEnd rather than MouseUp.
+    tm("bind-key", "-n", "MouseDrag1Pane", "if-shell", "-F", "-t", "=",
+       "#{||:#{@aw_home},#{pane_in_mode}}", "send-keys -M", "copy-mode -M")
     # Only the tmux pane ID reaches the shell. Read the URL as data.
     cmd = shlex.join([sys.executable, EXECUTABLE, "--open-pane-link"]) + " #{pane_id}"
 
-    def link(var):
-        return 'set-option -pF -t = @aw_link "#{' + var + '}" ; run-shell -b ' + shlex.quote(cmd)
-
+    url = "#{?mouse_hyperlink,#{mouse_hyperlink},#{mouse_word}}"
     tm(
-        "bind-key",
-        "-n",
-        "MouseDown1Pane",
-        "if-shell",
-        "-F",
-        "#{m/ri:^https?://,#{mouse_hyperlink}}",
-        link("mouse_hyperlink"),
-        'if-shell -F "#{m/ri:^https?://,#{mouse_word}}" { '
-        + link("mouse_word")
-        + " } { "
-        + forward
-        + " }",
+        "bind-key", "-n", "MouseUp1Pane", "if-shell", "-F", "-t", "=",
+        "#{@aw_home}", "send-keys -M",
+        'if-shell -F "#{m/ri:^https?://,' + url + '}" { '
+        'set-option -pF -t = @aw_link "' + url + '" ; run-shell -b ' + shlex.quote(cmd) + ' }',
     )
 
 
@@ -520,7 +733,9 @@ def launch(hours, private_server, dashboard):
         mouse_setup()
         tm("set-option", "-g", "status", "3")
         tm("set-option", "-g", "status-format[1]", "#[bg=colour24,fg=white,bold] #{P:#{@aw_branch}}")
-        tm("set-option", "-g", "status-format[2]", "#[bg=colour235,fg=white] #{P:#{@aw_work}}")
+        for index, name in enumerate(("@aw_work", "@aw_more", "@aw_last"), 2):
+            tm("set-option", "-g", f"status-format[{index}]",
+               "#[bg=colour235,fg=white] #{P:#{" + name + "}}")
         # A persistent server otherwise reuses the first launcher's configuration.
         settings = "AGENTWATCH_USD_PER_MILLION AGENTWATCH_JIRA_URL DELEGATE_HOST DELEGATE_USER DELEGATE_SSH_KEY CODEX_HOME CLAUDE_CONFIG_DIR XDG_STATE_HOME PATH"
         if "AGENTWATCH_USD_PER_MILLION" not in tm("show-options", "-gv", "update-environment"):
@@ -548,15 +763,13 @@ def launch(hours, private_server, dashboard):
                 home,
             )
         # Keep unprefixed letters available to the agent's prompt.
-        tm(
-            "bind-key",
-            "D",
-            "if-shell",
-            "-F",
-            "#{==:#{window_id}," + window + "}",
-            f"send-keys -t {home} F12",
-            'display-message "Select this session in the AgentWatch list to delegate"',
-        )
+        for key, action in (("D", "F12"), ("O", "F11")):
+            tm(
+                "bind-key", key, "if-shell", "-F",
+                "#{==:#{window_id}," + window + "}",
+                f"send-keys -t {home} {action}",
+                'display-message "Select this session in the AgentWatch list"',
+            )
         for key in ("N", "q"):
             tm(
                 "bind-key",
