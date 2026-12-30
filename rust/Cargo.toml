@@ -1,0 +1,24 @@
+[package]
+name = "agentwatch"
+version = "0.1.0"
+edition = "2024"
+[dependencies]
+anyhow = "1"
+crossterm = "0.29"
+ratatui = "0.29"
+serde_json = "1"
+serde = {version="1",features=["derive"]}
+rusqlite = {version="0.37",features=["bundled"]}
+regex = "1"
+unicode-width = "0.2"
+uuid = {version="1",features=["v4"]}
+libc = "0.2"
+chrono = "0.4"
+glob = "0.3"
+shell-words = "1"
+wait-timeout = "0.2"
+[profile.release]
+strip = true
+
+[features]
+test-tools = []
