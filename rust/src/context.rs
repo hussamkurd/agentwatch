@@ -6,7 +6,7 @@ use crate::{
     model::*,
     providers::{output_text, poll, running_handles},
 };
-pub use git::Git;
+pub use git::{Change, Git, changes, patch};
 use regex::Regex;
 use serde_json::Value;
 use std::{
@@ -431,4 +431,53 @@ pub fn inspect(row: &Row) -> Insight {
         }
         info
     })
+}
+
+// Require a successful structured write, never just a filename in chat or tool output.
+fn edited_files(row: &Row) -> std::collections::HashSet<std::path::PathBuf> {
+    let mut paths = std::collections::HashSet::new();
+    let mut calls = HashMap::new();
+    let cwd = std::path::Path::new(&row.cwd);
+    if !matches!(row.app.as_str(), "Claude" | "Codex")
+        || !std::path::Path::new(&row.transcript).is_file()
+    {
+        return paths;
+    }
+    let _ = records(row, 2_000_000, |e| {
+        let p = &e["payload"];
+        if row.app == "Codex"
+            && e["type"] == "event_msg"
+            && p["type"] == "patch_apply_end"
+            && p["success"] == true
+            && let Some(changes) = p["changes"].as_object()
+        {
+            for (path, change) in changes {
+                paths.insert(cwd.join(path));
+                if let Some(dest) = change["move_path"].as_str() {
+                    paths.insert(cwd.join(dest));
+                }
+            }
+        }
+        if row.app == "Claude" {
+            for part in e["message"]["content"].as_array().into_iter().flatten() {
+                if e["type"] == "assistant"
+                    && part["type"] == "tool_use"
+                    && matches!(text(&part["name"]), "Edit" | "Write" | "MultiEdit")
+                    && let (Some(id), Some(path)) =
+                        (part["id"].as_str(), part["input"]["file_path"].as_str())
+                {
+                    calls.insert(id.to_owned(), cwd.join(path));
+                }
+                if e["type"] == "user"
+                    && part["type"] == "tool_result"
+                    && let Some(path) = calls.remove(text(&part["tool_use_id"]))
+                    && part["is_error"] == false
+                    && (part["status"].is_null() || part["status"] == "success")
+                {
+                    paths.insert(path);
+                }
+            }
+        }
+    });
+    paths
 }

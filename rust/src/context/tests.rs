@@ -242,3 +242,75 @@ fn checkout_is_separate_from_session_and_ignores_helpers() {
         std::io::ErrorKind::TimedOut
     );
 }
+
+#[test]
+fn sidebar_separates_checkout_and_cached_commits() {
+    let t = Fixture::new();
+    t.git(&["init", "-b", "task"]);
+    let row = t.row("Codex",&[
+        json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":true,"changes":{(t.0.join("a[1]").display().to_string()):{"type":"update"}}}}),
+        json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":false,"changes":{(t.0.join("a1").display().to_string()):{"type":"update"}}}}),
+    ]);
+    assert_eq!(changes(&row).unwrap().origin, "Unborn branch");
+    for path in ["a[1]", "a1"] {
+        fs::write(t.0.join(path), "start\n").unwrap();
+    }
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "first"]);
+    assert_eq!(changes(&row).unwrap().origin, "No origin remote");
+    t.git(&["remote", "add", "origin", "https://example.invalid/test"]);
+    assert_eq!(changes(&row).unwrap().origin, "No cached origin branch");
+    t.git(&["update-ref", "refs/remotes/origin/task", "HEAD"]);
+    assert!(changes(&row).unwrap().origin.contains("matches"));
+    fs::write(t.0.join("a1"), "committed\n").unwrap();
+    t.git(&["commit", "-am", "second"]);
+    fs::write(t.0.join("a[1]"), "selected\n").unwrap();
+    t.git(&["add", "."]);
+    fs::write(t.0.join("a[1]"), "start\n").unwrap();
+    fs::write(t.0.join("a1"), "unrelated\n").unwrap();
+    fs::create_dir(t.0.join("sub")).unwrap();
+    let row = Row {
+        cwd: t.0.join("sub").display().to_string(),
+        ..row
+    };
+    let c = changes(&row).unwrap();
+    assert!(c.origin.contains("ahead 1"));
+    assert_eq!(c.files.len(), 3);
+    let file = Change::decode(&c.files[0].encode()).unwrap();
+    assert_eq!(
+        (file.path.as_str(), file.added, file.removed),
+        ("a[1]", Some(2), Some(2))
+    );
+    assert!(file.touched && !c.files[1].touched);
+    let diff = patch(&row, &file).unwrap();
+    assert!(
+        diff.contains("Staged")
+            && diff.contains("Unstaged")
+            && diff.contains("+selected")
+            && !diff.contains("unrelated")
+    );
+    assert!(patch(&row, &c.files[2]).unwrap().contains("+committed"));
+    t.git(&["switch", "-c", "other"]);
+    assert!(patch(&row, &file).is_err());
+}
+
+#[test]
+fn sidebar_new_files_and_links() {
+    let t = Fixture::new();
+    t.git(&["init"]);
+    fs::write(t.0.join("text"), "1\n2").unwrap();
+    fs::write(t.0.join("binary"), [0, 1]).unwrap();
+    std::os::unix::fs::symlink("text", t.0.join("link")).unwrap();
+    let row = Row {
+        cwd: t.0.display().to_string(),
+        ..Default::default()
+    };
+    let c = changes(&row).unwrap();
+    assert_eq!(c.files[0].added, Some(2));
+    assert_eq!(patch(&row, &c.files[0]).unwrap(), "+1\n+2\n");
+    for f in &c.files[1..] {
+        assert_eq!(f.added, None);
+        assert!(patch(&row, f).is_err());
+    }
+    assert!(changes(&Row { mini: true, ..row }).is_err());
+}

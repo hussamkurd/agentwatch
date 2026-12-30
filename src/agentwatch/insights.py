@@ -278,3 +278,37 @@ def usage_lines(rows):
     estimate = f"~USD {sum(costs):,.4f}" if len(costs) == len(totals) else "cost unknown"
     lines.append(f"Total · {sum(totals.values()):,} tokens · {estimate}")
     return lines
+
+
+def edited_files(row):
+    if row.app not in ("Claude", "Codex"):
+        return set()
+    return _read(row, _edits, set(), Path(row.cwd))
+
+
+@lru_cache(maxsize=32)
+def _edits(path, app, size, inode, modified, cwd):
+    paths, calls = set(), {}
+    for e in _records(path, size, 2_000_000):
+        try:
+            if app == "Codex":
+                p = e.get("payload", {})
+                if (e.get("type") == "event_msg" and p.get("type") == "patch_apply_end"
+                        and p.get("success") is True):
+                    for name, change in p["changes"].items():
+                        paths.add(cwd / name)
+                        if change.get("move_path"):
+                            paths.add(cwd / change["move_path"])
+                continue
+            for part in e["message"]["content"]:
+                if (e["type"] == "assistant" and part["type"] == "tool_use"
+                        and part["name"] in ("Edit", "Write", "MultiEdit")):
+                    calls[part["id"]] = cwd / part["input"]["file_path"]
+                if e["type"] == "user" and part["type"] == "tool_result":
+                    name = calls.pop(part["tool_use_id"], None)
+                    if (name and part.get("is_error") is False
+                            and part.get("status") in (None, "success")):
+                        paths.add(name)
+        except (KeyError, TypeError, AttributeError):
+            continue
+    return paths

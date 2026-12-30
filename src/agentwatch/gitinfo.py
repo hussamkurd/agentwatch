@@ -1,20 +1,25 @@
 """Read checkout-level changes without blocking terminal input."""
 
+import json
 import os
+import stat
 import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple, Optional
 
+from .insights import edited_files
 from .model import clean
 
 
-def _checkout(cwd, branches=()):
+def _repository(cwd):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", LC_ALL="C")
     git = [
         "/usr/bin/git",
-        "--no-optional-locks",
+        "--no-optional-locks", "--literal-pathspecs",
         "-c",
         "core.fsmonitor=false",
         "-c",
@@ -39,8 +44,16 @@ def _checkout(cwd, branches=()):
             if output.tell() > 2_000_000:
                 raise ValueError("Oversized Git output")
             output.seek(0)
-            return output.read().decode("utf-8", "replace")
+            return output.read().decode("utf-8")
 
+    # Even status can invoke a checkout's configured clean/process filters.
+    for key in read("config", "--list", "--name-only", "-z").split("\0"):
+        if key.startswith("filter.") and key.endswith((".clean", ".process", ".required")):
+            git.extend(["-c", key + ("=false" if key.endswith(".required") else "=")])
+    return read
+
+
+def _checkout(cwd, branches=()):
     def delta(*revisions):
         diff = read(
             "diff", "--numstat", "-z", "--no-relative", "--no-renames",
@@ -93,10 +106,7 @@ def _checkout(cwd, branches=()):
                 yield "Committed paths · " + ", ".join(paths[:20])
 
     try:
-        # Even status can invoke a checkout's configured clean/process filters.
-        for key in read("config", "--list", "--name-only", "-z").split("\0"):
-            if key.startswith("filter.") and key.endswith((".clean", ".process", ".required")):
-                git.extend(["-c", key + ("=false" if key.endswith(".required") else "=")])
+        read = _repository(cwd)
         status = read(
             "status",
             "--branch",
@@ -190,3 +200,176 @@ class GitInfo:
 
     def close(self):
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+class Change(NamedTuple):
+    path: str
+    status: str
+    added: Optional[int]
+    removed: Optional[int]
+    scope: str
+    touched: bool
+    root: str
+    revision: str
+    head: str
+
+    def encode(self):
+        return json.dumps(self)
+
+    @classmethod
+    def decode(cls, s):
+        return cls(*json.loads(s))
+
+
+class Changes(NamedTuple):
+    branch: str
+    origin: str
+    files: list
+
+
+_DIFF = ("diff", "--no-relative", "--no-renames", "--no-ext-diff", "--no-textconv",
+         "--ignore-submodules=all", "--no-color")
+
+
+def _origin(read, name, oid):
+    if oid == "(initial)":
+        return "Unborn branch", ""
+    if name == "(detached)":
+        return "Detached HEAD", ""
+    if "origin" not in read("remote").splitlines():
+        return "No origin remote", ""
+    ref = "refs/remotes/origin/" + name
+    refs = read("for-each-ref", "--format=%(refname)%09%(objectname)", ref)
+    remote = dict(line.split("\t") for line in refs.splitlines()).get(ref)
+    if not remote:
+        return "No cached origin branch", ""
+    ahead, behind = map(int, read("rev-list", "--left-right", "--count", oid + "..." + remote, "--").split())
+    if ahead and behind:
+        state = f"diverged +{ahead} -{behind}"
+    elif ahead:
+        state = f"ahead {ahead}"
+    elif behind:
+        state = f"behind {behind}"
+    else:
+        state = "matches"
+    return "Origin (cached) · " + state, (remote + "..." + oid if ahead else "")
+
+
+def _untracked(root, path, budget=None):
+    target = Path(root) / path
+    meta = target.lstat()
+    if not stat.S_ISREG(meta.st_mode):
+        raise ValueError("Unsafe untracked file or link")
+    if meta.st_size > 2_000_000:
+        raise ValueError("Oversized untracked file")
+    if budget is not None:
+        if budget[0] <= 0:
+            raise ValueError("Untracked file scan limit")
+        budget[0] -= max(4096, meta.st_size)
+    # Open each directory relative to the previous descriptor without following links.
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in Path(path).parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        with os.fdopen(os.open(target.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Unsafe untracked file")
+            data = stream.read(2_000_001)
+    finally:
+        os.close(fd)
+    if len(data) > 2_000_000:
+        raise ValueError("Oversized untracked file")
+    if b"\0" in data:
+        raise ValueError("Binary file")
+    return data.decode()
+
+
+def changes(row):
+    if row.mini or not os.path.isabs(row.cwd):
+        raise ValueError("No local checkout")
+    read = _repository(row.cwd)
+    root = read("rev-parse", "--show-toplevel").removesuffix("\n")
+    oid, name, *lines = read("status", "--porcelain=v2", "--branch", "-z", "--no-renames",
+                             "--no-ahead-behind", "--untracked-files=all", "--ignore-submodules=all").split("\0")
+    oid = oid.removeprefix("# branch.oid ")
+    name = name.removeprefix("# branch.head ")
+    branch = "detached " + oid[:8] if name == "(detached)" else name
+    try:
+        origin, span = _origin(read, name, oid)
+    except (ValueError, subprocess.SubprocessError):
+        origin, span = "Origin unavailable", ""
+    edits = edited_files(row)
+    session_root = Path(row.cwd)
+    for _ in session_root.resolve().relative_to(root).parts:
+        session_root = session_root.parent
+    if session_root.resolve() != Path(root):
+        session_root = Path(root)
+
+    def file(path, status, revision=""):
+        scope = "Committed · origin...HEAD" if revision else "Checkout"
+        touched = Path(root) / path in edits or session_root / path in edits
+        return Change(path, status, 0, 0, scope, touched, root, revision, name + " " + oid)
+
+    def stats(files, *args, revision=""):
+        for line in read(*_DIFF, "--numstat", "-z", *args, "--").split("\0"):
+            if not line:
+                continue
+            a, d, path = line.split("\t", 2)
+            entry = files.get(path) or file(path, "C" if revision else "M", revision)
+            added = None if a == "-" or entry.added is None else entry.added + int(a)
+            removed = None if d == "-" or entry.removed is None else entry.removed + int(d)
+            files[path] = entry._replace(added=added, removed=removed)
+
+    def ranked(files):
+        return sorted(files.values(), key=lambda f: (1 if f.added is None else -(f.added + f.removed), f.path))
+
+    files = {}
+    budget = [8_000_000]
+    deadline = time.monotonic() + 1
+    for line in lines:
+        if line.startswith("? "):
+            path = line[2:]
+            added = None
+            if budget[0] > 0 and time.monotonic() < deadline:
+                try:
+                    data = _untracked(root, path, budget)
+                    added = data.count("\n") + int(bool(data) and not data.endswith("\n"))
+                except (OSError, ValueError):
+                    pass
+            files[path] = file(path, "??")._replace(added=added, removed=0 if added is not None else None)
+        elif line.startswith(("1 ", "u ")):
+            path = line.split(" ", 8 if line.startswith("1 ") else 10)[-1]
+            entry = file(path, line[2:4])
+            files[path] = entry if line.startswith("1 ") else entry._replace(added=None, removed=None)
+    if any(f.status != "??" for f in files.values()):
+        stats(files, "--cached")
+        stats(files)
+    result = ranked(files)
+    if span:
+        committed = {}
+        try:
+            stats(committed, span, revision=span)
+            result.extend(ranked(committed))
+        except (ValueError, subprocess.SubprocessError):
+            origin += " · diff unavailable"
+    return Changes(branch, origin, result)
+
+
+def patch(row, file):
+    if file not in changes(row).files:
+        raise ValueError("Selection changed. Refresh and try again.")
+    if file.status == "??":
+        data = _untracked(file.root, file.path)
+        return "".join("+" + line for line in data.splitlines(True)) or "Empty untracked file"
+    read = _repository(file.root)
+    ranges = [("Staged · HEAD → index", ("--cached",)), ("Unstaged · index → worktree", ())]
+    if file.revision:
+        ranges = [("Committed · origin...HEAD", (file.revision,))]
+    result = []
+    for label, args in ranges:
+        diff = read(*_DIFF, *args, "--", file.path)
+        if diff:
+            result.extend([label + "\n", diff])
+    return "".join(result) or "No patch available"
