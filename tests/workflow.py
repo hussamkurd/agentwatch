@@ -36,7 +36,8 @@ save(3, "beta", "Done")
 with dashboard():
     assert "alerts off" in screen()
     assert "Archive" in press("m")
-    assert "◆" in press("p")
+    assert "AGENTWATCH" in press("m")
+    assert "◆" in press("m", "p")
     assert "Project" in press("G")
     # Archive the displayed project across statuses, leaving the other Done job alone.
     after = press("X")

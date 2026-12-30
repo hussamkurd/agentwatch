@@ -92,6 +92,13 @@ with tempfile.TemporaryDirectory() as temp:
     assert "DEMO-123" in out and "Hidden prompt" not in out and "Outside cutoff" not in out
     assert out.index("Latest prompt") < out.index("Old prompt")
     assert "Outside cutoff" in check("--hours", "48")[0]
+    history = home / "custom"
+    history.mkdir()
+    env["CLAUDE_CONFIG_DIR"] = "~/custom"
+    (history / "history.jsonl").write_text(json.dumps({"sessionId": recent, "timestamp": now * 1000}) + "\n")
+    out, _ = check("--once")
+    assert out.index("Old prompt") < out.index("Latest prompt")
+    del env["CLAUDE_CONFIG_DIR"]
     db.execute("drop table interactions")
     db.execute("create table interactions(broken)")
     db.commit()

@@ -48,16 +48,6 @@ pub fn scan(hours: u64) -> (Vec<Row>, Vec<String>) {
     (rows, errors)
 }
 
-fn folder(name: &str, default: &str) -> PathBuf {
-    match std::env::var_os(name).map(PathBuf::from) {
-        Some(path) => path
-            .strip_prefix("~")
-            .map(|p| home().join(p))
-            .unwrap_or(path),
-        None => home().join(default),
-    }
-}
-
 fn readonly(path: &Path) -> Result<Connection> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(Duration::from_millis(300))?;

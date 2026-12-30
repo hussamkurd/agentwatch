@@ -172,3 +172,13 @@ pub fn with_work(row: &mut Row, count: usize, reason: &str) {
     row.detail = row.work.clone();
     row.status = "Working".into();
 }
+
+pub fn folder(name: &str, default: &str) -> PathBuf {
+    match std::env::var_os(name).map(PathBuf::from) {
+        Some(path) => path
+            .strip_prefix("~")
+            .map(|p| home().join(p))
+            .unwrap_or(path),
+        None => home().join(default),
+    }
+}

@@ -4,7 +4,6 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    env,
     fs::{DirBuilder, File},
     io::{BufRead, BufReader},
     path::PathBuf,
@@ -39,9 +38,7 @@ impl State {
             ),
             ("Codex", "CODEX_HOME", ".codex", "session_id", "ts", 1.),
         ] {
-            let dir = env::var_os(var)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| home().join(dir));
+            let dir = folder(var, dir);
             let Ok(file) = File::open(dir.join("history.jsonl")) else {
                 continue;
             };
@@ -195,7 +192,7 @@ mod tests {
     use super::*;
     #[test]
     fn state_is_read_only_until_saved_and_batch_writes_are_atomic() -> Result<()> {
-        let dir = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
         let mut s = State {
             path: dir.join("hidden.sqlite"),
             ..Default::default()

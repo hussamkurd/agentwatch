@@ -745,6 +745,7 @@ pub fn run(hours: u64) -> Result<()> {
                 app.pos = i;
                 let r = &view.rows[i];
                 app.selection = Some(r.id());
+                k = K::Enter;
                 if x >= 4 && x < 4 + r.key.len().min(if t.size()?.width >= 65 { 11 } else { 9 }) {
                     k = K::Char('J')
                 }

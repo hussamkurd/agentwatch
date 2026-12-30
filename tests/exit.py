@@ -49,7 +49,12 @@ def check(key, park):
             os.write(fd, b"\x02h")
             wait_for(lambda: private("display-message", "-p", "#{pane_id}"), home)
         os.write(fd, key)
-        wait_for(lambda: marker.read_text() if marker.exists() else "", f"0 {root}")
+        def returned():
+            # Keep reading the PTY like a terminal while tmux flushes its final frame.
+            console()
+            return marker.read_text() if marker.exists() else ""
+
+        wait_for(returned, f"0 {root}")
         assert "running" in private("capture-pane", "-p", "-t", agent)
         assert not private("list-clients")
         marker.unlink()

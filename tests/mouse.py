@@ -101,6 +101,8 @@ try:
     menu = private("capture-pane", "-p")
     assert "DELEGATE TO MAC MINI" in menu and "[Claude]" in menu and "Gemini" in menu, menu
     assert "DEMO-1234" in menu and "Find or path" not in menu, menu
+    click(3, 8)
+    assert "DELEGATE TO MAC MINI" in private("capture-pane", "-p")
     send(b"\x1b")
     wait_for(lambda: private("capture-pane", "-p"), "AW ·")
     private("send-keys", "-t", "%0", "a")

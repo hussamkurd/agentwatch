@@ -51,7 +51,7 @@ pub fn read(wait: bool) -> Result<(K, Option<(usize, usize)>)> {
                 return Ok((key, None));
             }
             Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
-                return Ok((K::Enter, Some((m.column as usize, m.row as usize))));
+                return Ok((K::Null, Some((m.column as usize, m.row as usize))));
             }
             Event::Resize(..) => return Ok((K::Null, None)),
             _ => {}
@@ -153,13 +153,13 @@ pub fn choose(
         })?;
         let (k, mouse) = read(true)?;
         if let Some((_, y)) = mouse {
-            if y >= 3 && y - 3 + start < labels.len() {
+            if y >= 3 && y + 1 < t.size()?.height as usize && y - 3 + start < labels.len() {
                 return Ok(Some(y - 3 + start));
             }
             continue;
         }
         match k {
-            K::Esc | K::Char('q') => return Ok(None),
+            K::Esc | K::Char('q' | 'm') => return Ok(None),
             K::Up => pos = (pos + labels.len() - 1) % labels.len(),
             K::Down => pos = (pos + 1) % labels.len(),
             K::Enter => return Ok(Some(pos)),
@@ -200,10 +200,7 @@ fn projects(rows: &[Row], current: &str) -> Vec<String> {
     {
         list.extend(obj.keys().cloned())
     }
-    let db = env::var_os("CODEX_HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| home().join(".codex"))
-        .join("state_5.sqlite");
+    let db = folder("CODEX_HOME", ".codex").join("state_5.sqlite");
     if let Ok(conn) =
         rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
     {
@@ -219,9 +216,7 @@ fn projects(rows: &[Row], current: &str) -> Vec<String> {
             }
         }
     }
-    let cl = env::var_os("CLAUDE_CONFIG_DIR")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| home().join(".claude"));
+    let cl = folder("CLAUDE_CONFIG_DIR", ".claude");
     if let Ok(mut f) = std::fs::File::open(cl.join("history.jsonl")) {
         let _ = f.seek(std::io::SeekFrom::End(-2097152));
         let mut buf = Vec::new();
