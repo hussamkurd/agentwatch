@@ -1,3 +1,4 @@
+mod providers;
 mod model;
 mod state;
 
@@ -89,7 +90,8 @@ impl Args {
 
 fn run(a: Args) -> anyhow::Result<()> {
     if a.once || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        snapshot::snapshot(a.hours, vec![], vec![])?;
+        let (rows,errors)=providers::scan(a.hours);
+        snapshot::snapshot(a.hours,rows,errors)?;
     } else {
         anyhow::bail!("Interactive dashboard unavailable");
     }
