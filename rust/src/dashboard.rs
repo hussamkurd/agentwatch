@@ -145,7 +145,7 @@ impl Dashboard {
  if self.two{label.push_str(" · 2 windows")}
  let scope=if self.filter.query.is_empty(){MODES[self.filter.mode].into()}else{format!("/{}",self.filter.query)};
  let mut header=if small{format!("AW · {label}  {scope}")}else{format!("AGENTWATCH   {label}   {scope} · {}h   |   alerts {}",self.hours,if self.state.alerts{"on"}else{"off"})};
- let counts=["Claude","Codex","Gemini","Antigravity","OpenCode"].map(|app|format!("{} {app}",self.rows.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
+ let counts=["Claude","Codex","OpenCode","Antigravity"].map(|app|format!("{} {app}",self.rows.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
  for extra in ["t attention","m actions",&counts,"/ search","G group","U usage","? help"]{if header.chars().count()+extra.len()+3<w{header.push_str("   ");header.push_str(extra)}}
  put(f,0,header,title());
  let count=h-7;
@@ -366,7 +366,28 @@ impl Dashboard {
                 self.following = Some(r.id());
                 self.next = Instant::now();
             }
-            K::Char('R') => self.panes.remote(r)?,
+            K::Char('r' | 'R') => {
+                let action = match (r.mini, r.app.as_str()) {
+                    (false, "Claude") => "Resume this session with remote control",
+                    (false, "Codex") => "Continue to host-wide remote control setup",
+                    _ => {
+                        self.notice = "Remote control only supports local Claude and Codex".into();
+                        return Ok(());
+                    }
+                };
+                if ui::choose(
+                    t,
+                    &format!("Open remote control? · {}", r.app),
+                    &task(r),
+                    &["Cancel".into(), action.into()],
+                    &['n', 'y'],
+                    0,
+                )? != Some(1)
+                {
+                    return Ok(());
+                }
+                self.panes.remote(r)?;
+            }
             K::Char('d') if r.status == "Review" => {
                 self.filter.reviewed.insert(r.id(), r.stamp);
                 self.selection = None;
@@ -488,7 +509,7 @@ impl Dashboard {
             },
         ]
         .map(String::from);
-        let keys = ['\n', 'o', 'O', 'W', ' ', 'D', 'R', 'v', 'J', 'e', 'p', 'x'];
+        let keys = ['\n', 'o', 'O', 'W', ' ', 'D', 'r', 'v', 'J', 'e', 'p', 'x'];
         Ok(ui::choose(
             t,
             &format!("ACTIONS · {}", r.app),
@@ -595,12 +616,12 @@ impl Dashboard {
                 }
                 self.tab(i)
             }
-            K::Char(c) if "aclgit".contains(c) => {
+            K::Char(c) if "aclPit".contains(c) => {
                 if c == 't' {
                     self.filter.hidden = false
                 }
                 self.tab(
-                    "aclgit"
+                    "aclPit"
                         .find(c)
                         .map(|i| if i == 5 { 6 } else { i })
                         .unwrap(),
@@ -623,7 +644,7 @@ impl Dashboard {
                 }
             }
             K::Char(c @ ('n' | 'N' | 'D' | 'M')) => self.create(t, c, row)?,
-            K::Char('r') => self.next = Instant::now(),
+            K::Char('f') | K::F(9) => self.next = Instant::now(),
             K::Char('b') => {
                 self.panes.hide_side(None)?;
             }
@@ -675,6 +696,10 @@ impl Dashboard {
                         }
                         K::Char('J') => {
                             let site = env::var("AGENTWATCH_JIRA_URL").unwrap_or_default();
+                            ensure!(
+                                r.source != "multiple tickets",
+                                "Multiple Jira tickets found"
+                            );
                             ensure!(!r.key.is_empty(), "No unique Jira key found");
                             ensure!(
                                 !site.is_empty(),

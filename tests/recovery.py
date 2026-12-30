@@ -5,8 +5,11 @@ import os
 import pty
 import select
 import struct
+import subprocess
 import termios
 import uuid
+
+from oc_fixture import session as oc_session
 from contextlib import contextmanager
 from functools import partial
 
@@ -15,26 +18,24 @@ from support import app, append, root, stub, tmux, wait_for
 private = partial(tmux, server="agentwatch-live")
 (root / "launches").touch()
 (root / "attach").touch()
-for binary in ("claude", "gemini"):
+for binary in ("claude", "opencode"):
     stub(binary, 'echo "$2 $$" >> "$HOME/launches"\necho "$2 $$"\nread answer')
 stub("osascript", 'echo "$3" >> "$HOME/attach"')
-claude, gemini = str(uuid.uuid4()), str(uuid.uuid4())
+project = root / "project end;"
+project.mkdir()
+claude, opencode = str(uuid.uuid4()), "ses_" + uuid.uuid4().hex
 append(
     root / "sessions/1.json",
     pid=os.getpid(),
     sessionId=claude,
     status="waiting",
-    cwd=str(root),
+    cwd=str(project),
     name="One",
 )
 transcript = root / "projects/demo" / (claude + ".jsonl")
 transcript.parent.mkdir(parents=True)
 append(transcript, gitBranch="feature/one", type="assistant", message={"content": "Fixed receipts"})
-chat = root / ".gemini/tmp/demo/chats/session-test.jsonl"
-chat.parent.mkdir(parents=True)
-(chat.parent.parent / ".project_root").write_text(str(root))
-append(chat, sessionId=gemini, projectHash="demo")
-append(chat, id="123", type="user", content=[dict(text="Two")])
+oc_session(root, opencode, root, "Two")
 
 
 @contextmanager
@@ -57,6 +58,7 @@ def launch(command=None):
             output.extend(data)
         return output
 
+    console.send = lambda keys: os.write(fd, keys)
     output = bytearray()
     try:
         yield console
@@ -126,16 +128,51 @@ try:
         append(transcript, type="assistant", message={"content": "Updated taxes again"})
         wait_for(read, b"Updated taxes again")
         assert private("show-options", "-v", "status") == "3"
+        # Opening the sidebar must never replace the original PTY or lose input.
+        subprocess.run(["git", "init", "-q", project], check=True)
+        (project / "example.txt").write_text("pending change\n")
+        private("send-keys", "-t", side, "draft")
+        def owned(tag):
+            read()
+            return private("list-panes", "-a", "-f", "#{@aw_" + tag + "_owner}",
+                           "-F", "#{pane_id} #{@aw_" + tag + "_owner}")
+
+        read.send(b"\x02v")
+        full = wait_for(lambda: owned("full"), side).split()[0]
+        wait_for(lambda: private("capture-pane", "-p", "-t", full), "example.txt")
+        private("send-keys", "-t", full, "Enter")
+        wait_for(lambda: owned("diff"), side)
+        read.send(b"\x02h")
+        wait_for(lambda: str(not owned("full") and not owned("diff")), "True")
+        wait_for(lambda: private("list-panes", "-t", first, "-F", "#{pane_id}").strip(), first)
+        private("send-keys", "-t", first, "Enter")
+        wait_for(lambda: private("list-panes", "-t", first, "-F", "#{pane_id}"), side)
+        private("resize-window", "-t", side, "-x", "190")
+        sidebar = wait_for(lambda: owned("changes"), side).split()[0]
+        assert private("display-message", "-p", "-t", side, "#{pane_active}") == "1"
+        wait_for(lambda: private("capture-pane", "-p", "-t", sidebar), "example.txt")
+        read.send(b"\x02v")
+        wait_for(lambda: str(not owned("changes")), "True")
+        read.send(b"\x02v")
+        wait_for(lambda: owned("changes"), side)
+        read.send(b"\x02h")
+        wait_for(lambda: str(not owned("changes")), "True")
+        assert private("list-panes", "-t", first, "-F", "#{pane_id}") == first
+        private("send-keys", "-t", first, "Enter")
+        wait_for(lambda: owned("changes"), side)
+        private("resize-window", "-t", side, "-x", "120")
+        wait_for(lambda: str(not owned("changes")), "True")
+        assert "draft" in private("capture-pane", "-p", "-t", side)
         private("select-pane", "-t", first)
-        private("send-keys", "-t", first, "g", "o")
-        original = sorted(wait_for(panes, gemini).splitlines())
-        standalone = next(line.split()[0] for line in original if gemini in line)
+        private("send-keys", "-t", first, "P", "o")
+        original = sorted(wait_for(panes, opencode).splitlines())
+        standalone = next(line.split()[0] for line in original if opencode in line)
         def footer(pane):
             return private("display-message", "-p", "-t", pane, "#{E:status-format[2]}")
         wait_for(lambda: footer(standalone), "Two")
         assert "Updated taxes" in footer(side)
         assert "Updated taxes" not in footer(standalone)
-        wait_for(lambda: (root / "launches").read_text(), gemini)
+        wait_for(lambda: (root / "launches").read_text(), opencode)
         with launch() as second:
             wait_for(second, b"already open")
             assert home() == first
@@ -152,7 +189,7 @@ try:
         private("send-keys", "-t", current, "l", "Enter")
         wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), side)
         private("select-pane", "-t", current)
-        private("send-keys", "-t", current, "g", "o")
+        private("send-keys", "-t", current, "P", "o")
         wait_for(lambda: str(len((root / "attach").read_text().splitlines())), "2")
         assert sorted(panes().splitlines()) == original
         assert len((root / "launches").read_text().splitlines()) == 2
@@ -171,7 +208,7 @@ echo "placed $(cat "$HOME/tty")"''')
     with launch() as first_read:
         wait_for(first_read, b"AGENTWATCH")
         first = home()
-        with managed(first, "g", "O", "Down", "Enter"):
+        with managed(first, "P", "O", "Down", "Enter"):
             live = viewer()
             private("send-keys", "-t", live, "unfinished")
             original = sorted(panes().splitlines())
@@ -182,9 +219,9 @@ echo "placed $(cat "$HOME/tty")"''')
                 wait_for(read, b"2 windows")
                 current = home()
                 assert (root / "focus").read_text().splitlines() == [(root / "tty").read_text()]
-                private("send-keys", "-t", current, "r", "l", "Enter")
+                private("send-keys", "-t", current, "f", "l", "Enter")
                 wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
-                private("send-keys", "-t", current, "g", "Enter")
+                private("send-keys", "-t", current, "P", "Enter")
                 wait_for(viewer, live)
                 assert private("list-panes", "-t", current, "-F", "#{pane_id}") == current
                 assert len((root / "attach").read_text().splitlines()) == 1
@@ -206,7 +243,9 @@ echo "placed $(cat "$HOME/tty")"''')
                 private("send-keys", "-t", current, "o", "W")
                 late = wait_for((root / "attach").read_text, "attach-session")
                 screen = lambda: private("capture-pane", "-p", "-t", current)
-                wait_for(screen, "One window")
+                # The previous return notice can still be visible while the new launch is pending.
+                wait_for(lambda: str(not private("show-options", "-gqv", "@aw_pending")), "True")
+                wait_for(screen, "One window · agent beside the list")
                 with launch(f"({late}) && echo cancelled") as delayed:
                     wait_for(delayed, b"cancelled")
                 assert not viewer()

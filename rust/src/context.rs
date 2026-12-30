@@ -6,7 +6,7 @@ use crate::{
     model::*,
     providers::{output_text, poll, running_handles},
 };
-pub use git::Git;
+pub use git::{Change, Git, changes, patch};
 use regex::Regex;
 use serde_json::Value;
 use std::{
@@ -170,22 +170,14 @@ fn records(row: &Row, limit: u64, mut visit: impl FnMut(&Value)) -> std::io::Res
     if len > limit {
         raw = raw.splitn(2, |&c| c == b'\n').nth(1).unwrap_or_default()
     }
-    let gem = row.app == "Gemini";
-    let snapshot = gem && row.transcript.ends_with(".json");
-    for line in raw.split(|&c| !snapshot && c == b'\n') {
+    for line in raw.split(|&c| c == b'\n') {
         let Ok(event) = serde_json::from_slice::<Value>(line) else {
             continue;
         };
         if !event.is_object() || event["isSidechain"] == true {
             continue;
         }
-        if gem && let Some(messages) = event.get("$set").unwrap_or(&event)["messages"].as_array() {
-            for m in messages.iter().filter(|m| m.is_object()) {
-                visit(m)
-            }
-        } else if !snapshot {
-            visit(&event)
-        }
+        visit(&event)
     }
     Ok(())
 }
@@ -359,16 +351,12 @@ impl Insight {
             self.codex(&e["payload"], calls);
             return;
         }
-        let content = if app == "Claude" {
-            &e["message"]["content"]
-        } else {
-            &e["content"]
-        };
-        if kind == "user" && (app == "Gemini" || content.is_string()) {
+        let content = &e["message"]["content"];
+        if kind == "user" && content.is_string() {
             self.attention.clear();
             self.activity.clear()
         }
-        if (app == "Claude" && kind == "assistant") || (app == "Gemini" && kind == "gemini") {
+        if app == "Claude" && kind == "assistant" {
             let old = std::mem::take(&mut self.preview);
             self.reply(content);
             if self.preview.is_empty() {
@@ -401,30 +389,18 @@ impl Insight {
                     _ => {}
                 }
             }
-        } else if app == "Gemini" && kind == "error" {
-            self.attention = "Turn failed".into()
-        } else if app == "Gemini" && kind == "gemini" {
-            for c in e["toolCalls"].as_array().into_iter().flatten() {
-                let label = tool(text(&c["name"]), &c["args"]);
-                if label == "tests" {
-                    self.tests.clear()
-                }
-                match text(&c["status"]) {
-                    "error" | "failed" | "success" => {
-                        self.finish(&label, Some(c["status"] != "success"), "Tool failed")
-                    }
-                    "blocked" => self.attention = "Tool blocked".into(),
-                    "awaiting_approval" => self.attention = "Approval needed".into(),
-                    "running" | "executing" | "in_progress" | "pending" => self.start(&label),
-                    _ => {}
-                }
-            }
         }
     }
 }
 type Cached = HashMap<(String, String), (u64, u64, i64, i64, Insight)>;
 thread_local! {static CACHE:std::cell::RefCell<Cached>=std::cell::RefCell::new(HashMap::new());}
 pub fn inspect(row: &Row) -> Insight {
+    if !row.preview.is_empty() {
+        return Insight {
+            preview: row.preview.clone(),
+            ..Default::default()
+        };
+    }
     if row.mini || row.transcript.is_empty() {
         return Insight::default();
     }
@@ -455,4 +431,53 @@ pub fn inspect(row: &Row) -> Insight {
         }
         info
     })
+}
+
+// Require a successful structured write, never just a filename in chat or tool output.
+fn edited_files(row: &Row) -> std::collections::HashSet<std::path::PathBuf> {
+    let mut paths = std::collections::HashSet::new();
+    let mut calls = HashMap::new();
+    let cwd = std::path::Path::new(&row.cwd);
+    if !matches!(row.app.as_str(), "Claude" | "Codex")
+        || !std::path::Path::new(&row.transcript).is_file()
+    {
+        return paths;
+    }
+    let _ = records(row, 2_000_000, |e| {
+        let p = &e["payload"];
+        if row.app == "Codex"
+            && e["type"] == "event_msg"
+            && p["type"] == "patch_apply_end"
+            && p["success"] == true
+            && let Some(changes) = p["changes"].as_object()
+        {
+            for (path, change) in changes {
+                paths.insert(cwd.join(path));
+                if let Some(dest) = change["move_path"].as_str() {
+                    paths.insert(cwd.join(dest));
+                }
+            }
+        }
+        if row.app == "Claude" {
+            for part in e["message"]["content"].as_array().into_iter().flatten() {
+                if e["type"] == "assistant"
+                    && part["type"] == "tool_use"
+                    && matches!(text(&part["name"]), "Edit" | "Write" | "MultiEdit")
+                    && let (Some(id), Some(path)) =
+                        (part["id"].as_str(), part["input"]["file_path"].as_str())
+                {
+                    calls.insert(id.to_owned(), cwd.join(path));
+                }
+                if e["type"] == "user"
+                    && part["type"] == "tool_result"
+                    && let Some(path) = calls.remove(text(&part["tool_use_id"]))
+                    && part["is_error"] == false
+                    && (part["status"].is_null() || part["status"] == "success")
+                {
+                    paths.insert(path);
+                }
+            }
+        }
+    });
+    paths
 }

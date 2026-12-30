@@ -15,6 +15,8 @@ pub(super) fn private_tmux() -> bool {
 }
 
 fn mouse_setup() -> Result<()> {
+    let ui =
+        "#{||:#{@aw_home},#{||:#{@aw_changes_owner},#{||:#{@aw_full_owner},#{@aw_diff_owner}}}}";
     tm(&["set-option", "-g", "mouse", "on"])?;
     tm(&["set-option", "-g", "word-separators", " "])?;
     tm(&["set-option", "-s", "copy-command", tool("/usr/bin/pbcopy")])?;
@@ -26,7 +28,7 @@ fn mouse_setup() -> Result<()> {
         "-F",
         "-t",
         "=",
-        "#{@aw_home}",
+        ui,
         "select-pane -t = ; send-keys -M",
         "select-pane -t =",
     ])?;
@@ -38,7 +40,7 @@ fn mouse_setup() -> Result<()> {
         "-F",
         "-t",
         "=",
-        "#{||:#{@aw_home},#{pane_in_mode}}",
+        &format!("#{{||:{ui},#{{pane_in_mode}}}}"),
         "send-keys -M",
         "copy-mode -M",
     ])?;
@@ -60,7 +62,7 @@ fn mouse_setup() -> Result<()> {
         "-F",
         "-t",
         "=",
-        "#{@aw_home}",
+        ui,
         "send-keys -M",
         &action,
     ])?;
@@ -98,18 +100,25 @@ fn configure(home: &str) -> Result<()> {
             "-t",
             &window,
             r"\;",
-            "if-shell",
-            "-F",
-            "-t",
-            home,
-            "#{==:#{window_panes},2}",
-            &format!("break-pane -d -s {window}.1"),
-            r"\;",
             "select-pane",
             "-t",
             home,
+            r"\;",
+            "send-keys",
+            "-t",
+            home,
+            "b",
         ])?;
     }
+    tm(&[
+        "bind-key",
+        "v",
+        "if-shell",
+        "-F",
+        "#{@aw_agent}",
+        &format!("set-option -p @aw_changes_toggle 1 ; send-keys -t {home} F9"),
+        r##"if-shell -F "#{||:#{@aw_changes_owner},#{@aw_full_owner}}" "send-keys q""##,
+    ])?;
     for (key, action) in [("D", "F12"), ("O", "F11")] {
         tm(&[
             "bind-key",
@@ -145,7 +154,7 @@ fn configure(home: &str) -> Result<()> {
         "set-option",
         "-g",
         "status-right",
-        " Ctrl+b then D delegate · N window · h back · q quit ",
+        " Ctrl+b then v changes · D delegate · N window · h back · q quit ",
     ])?;
     Ok(())
 }

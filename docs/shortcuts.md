@@ -23,6 +23,8 @@ AgentWatch currently targets **macOS**. The computer running AgentWatch determin
 | Confirm selection | `Return` | `Enter` | `Enter` |
 | Change layout | `⇧ W` | `Shift+W` | `Shift+W` |
 | Choose the agent display | `⇧ O` | `Shift+O` | `Shift+O` |
+| Toggle Changes | `⌃ B` then `v` | `Ctrl+B` then `v` | `Ctrl+B` then `v` |
+| Focus Changes | `⌃ B` then `→` | `Ctrl+B` then `→` | `Ctrl+B` then `→` |
 | Return from the side pane | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
 | Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
 | Move one page | `Page Up` / `Page Down` or `Fn+↑` / `Fn+↓` | `Page Up` / `Page Down` | `Page Up` / `Page Down` |
@@ -57,14 +59,14 @@ Press **m** to see the current Enter action and layout options. After **o** or *
 | `/` then type then `Enter` | Search titles, local names, projects and tickets. |
 | `/` then `Ctrl+U` then `Enter` | Clear a search. |
 | `Esc` | Cancel editing. In the list, clear the filter text or quit if no search is active. |
-| `r` | Refresh now. |
+| `f` | Refresh now. |
 
 ## 4. Filters and attention
 
 | Key | Action |
 | --- | --- |
 | `Tab` | Cycle provider and status filters, including Need Attention in the main list. |
-| `a` / `c` / `l` / `g` / `i` | All / Codex / Claude (lowercase L) / Gemini CLI / Antigravity CLI. |
+| `a` / `c` / `l` / `Shift+P` / `i` | All / Codex / Claude (lowercase L) / OpenCode / Antigravity CLI. |
 | `Shift+G` | Group by status, project, ticket or agent. |
 | `t` | Show decisions and unread replies in [Need Attention](guide.md#need-attention). |
 | `Shift+T` | Toggle Auto in that tab. Auto waits while the reusable second window is attached. |
@@ -91,6 +93,11 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 
 | Sequence | Action |
 | --- | --- |
+| `Ctrl+B` then `v` | Toggle [Changes](guide.md#review-changed-files) in a local Git session. In a narrow window, open the list full size. |
+| `Ctrl+B` then `→` or `←` | Focus the sidebar on the right or return to the agent on the left. |
+| Click a file or press `↑` / `↓` then `Enter` | Open the file’s patch in a separate tmux window. |
+| `↑` / `↓`, page keys, `←` / `→` | Scroll the patch vertically or horizontally. |
+| `q` or `Esc` in Changes | Close the patch or list. From a full-size list, close both in turn. |
 | `Ctrl+B` then `h` or `Shift+H` | Hide the side pane and expand the dashboard. |
 | `Ctrl+B` then `Shift+O` | Move the active side conversation to the chosen display and focus it. |
 | `Ctrl+B` then `Shift+N` | Open the new-agent picker in Terminal. |
@@ -116,7 +123,7 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 | Instructions | Enter `.` alone on a line to finish. |
 | Job mode | `1` or `Enter` sends a read-only prompt. `2` copies the project read-only. `3` allows edits on a copy and returns a patch. `q` cancels. |
 | Destination and approval | A blank destination cancels when prompted. Review the project for secrets before copying. Only `y` confirms sending. |
-| `Shift+R` | Open remote control for a local Claude or Codex session. In the Codex prompt, `Enter` resumes, `y` enables remote control and `q` cancels. |
+| `r` or `Shift+R` | Review the selected local Claude or Codex task. Press `y` to continue or `n` or `Esc` to cancel. Cancel is selected by default. Codex remote control applies to the whole host. In the Codex prompt, `Enter` resumes, `y` enables remote control and `q` cancels. |
 
 ## 9. Mouse and command line
 

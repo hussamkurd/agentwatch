@@ -25,6 +25,7 @@ pub struct Row {
     pub prompted: f64,
     pub mini: bool,
     pub work: String,
+    pub preview: String,
     pub transcript: String,
     pub parent: Option<Id>,
     pub branches: Vec<String>,

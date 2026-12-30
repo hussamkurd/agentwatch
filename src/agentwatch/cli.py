@@ -1,4 +1,4 @@
-"""Terminal dashboard for Claude, Codex, Gemini, Antigravity and Mac mini jobs."""
+"""Terminal dashboard for Claude, Codex, OpenCode, Antigravity and Mac mini jobs."""
 
 import argparse
 import curses
@@ -9,6 +9,7 @@ import sys
 import uuid
 
 from .dashboard import dashboard
+from .dialogs import changes_view
 from .mini import delegate_form, mini_wait
 from .model import DELEGATES, PROVIDERS
 from .picker import picker
@@ -55,6 +56,14 @@ def window_picker(sid, current, hours, hidden):
 
 
 def main():
+    if sys.argv[1:2] in (["--changes"], ["--changes-diff"]):
+        if len(sys.argv) < 4 or not re.fullmatch(r"%[0-9]+", sys.argv[2]):
+            sys.exit("Invalid changes arguments")
+        try:
+            curses.wrapper(changes_view, *sys.argv[1:])
+        except (ValueError, OSError, curses.error, subprocess.SubprocessError):
+            sys.exit(1)
+        return
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("-V", "--version", action="version", version="agentwatch 2.0.0 (Python)")
     ap.add_argument("--once", action="store_true", help="print a snapshot")

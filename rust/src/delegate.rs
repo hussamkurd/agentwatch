@@ -68,7 +68,7 @@ fn save(path: &Path, data: &Value) -> Result<()> {
     Ok(())
 }
 fn valid(job: &str) -> bool {
-    Regex::new(r"^[0-9]{8}-[0-9]{6}-(claude|codex|gemini|opencode)-[0-9]+$")
+    Regex::new(r"^[0-9]{8}-[0-9]{6}-(claude|codex|opencode)-[0-9]+$")
         .unwrap()
         .is_match(job)
 }

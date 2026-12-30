@@ -7,7 +7,7 @@ import subprocess
 import time
 
 from .alerts import Alerts
-from .dialogs import actions, choose_display, edit, help_screen, panel
+from .dialogs import actions, choose_display, confirm_remote, edit, help_screen, panel
 from .gitinfo import GitInfo
 from .insights import inspect_row, usage_lines
 from .model import GROUPS
@@ -28,8 +28,8 @@ from .terminal import Panes, displays, focus_host, open_link
 from .view import task
 
 JIRA = os.getenv("AGENTWATCH_JIRA_URL", "").strip().rstrip("/")
-FILTERS = ["All", "Codex", "Claude", "Gemini", "Antigravity", "Mini", ATTENTION, *GROUPS]
-FILTER_KEYS = {ord(k): v for k, v in zip("aclgi", FILTERS)}
+FILTERS = ["All", "Codex", "Claude", "OpenCode", "Antigravity", "Mini", ATTENTION, *GROUPS]
+FILTER_KEYS = {ord(k): v for k, v in zip("aclPi", FILTERS)}
 FILTER_KEYS[ord("t")] = ATTENTION
 FOCUS_WARNING = "Could not confirm keyboard focus · click the agent window to type"
 NEW_KEYS = {
@@ -350,7 +350,9 @@ class Dashboard:
                     self.notice = FOCUS_WARNING
             self.following = row.identity
             self.refresh_at = 0
-        elif key == ord("R"):
+        elif key in (ord("r"), ord("R")):
+            if not confirm_remote(win, row):
+                return
             self.panes.remote(row)
         elif key == ord("d") and row.status == "Review":
             self.reviewed.add(row.revision)
@@ -456,7 +458,7 @@ class Dashboard:
                 self.activate(ord("O"), source, win)
         elif key in NEW_KEYS or key == ord("D"):
             self.create(win, key, row)
-        elif key == ord("r"):
+        elif key in (ord("f"), curses.KEY_F9):
             self.refresh_at = 0
         elif key == ord("b"):
             self.panes.hide_side()

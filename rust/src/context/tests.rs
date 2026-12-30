@@ -118,33 +118,9 @@ fn claude_private_and_tool_messages() {
     assert_eq!(info.tests, "Tests passed");
 }
 #[test]
-fn gemini_and_usage() {
+fn daily_usage() {
     let temp = Fixture::new();
     let stamp = chrono::Local::now().to_rfc3339();
-    let mut msg = json!({"id":"a","timestamp":stamp,"type":"gemini","tokens":{"total":40},"content":"Reply","toolCalls":[{"name":"run_shell_command","args":{"command":"pytest"},"status":"success"}]});
-    let mut gemini = temp.row("Gemini", &[]);
-    gemini.transcript = temp.0.join("chat.json").display().to_string();
-    fs::write(
-        &gemini.transcript,
-        json!({"messages":[msg,msg]}).to_string(),
-    )
-    .unwrap();
-    let info = inspect(&gemini);
-    assert_eq!(info.tests, "Tests passed");
-    assert_eq!(info.preview, "Reply");
-    assert_eq!(
-        usage::report(&[gemini], &json!({"Gemini":10}))
-            .last()
-            .unwrap(),
-        "Total · 40 tokens · ~USD 0.0004"
-    );
-    let before = msg.clone();
-    msg["toolCalls"][0]["status"] = json!("executing");
-    assert!(
-        inspect(&temp.row("Gemini", &[before, msg]))
-            .tests
-            .is_empty()
-    );
     let yesterday = (chrono::Local::now() - chrono::Duration::days(1)).to_rfc3339();
     let events=[100,120,120,110,140].map(|n|json!({"timestamp":if n==100{&yesterday}else{&stamp},"payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":n}}}}));
     let codex = temp.row("Codex", &events);
@@ -265,4 +241,96 @@ fn checkout_is_separate_from_session_and_ignores_helpers() {
         err.downcast_ref::<std::io::Error>().unwrap().kind(),
         std::io::ErrorKind::TimedOut
     );
+}
+
+#[test]
+fn sidebar_separates_checkout_and_cached_commits() {
+    let t = Fixture::new();
+    t.git(&["init", "-b", "task"]);
+    let row = t.row("Codex",&[
+        json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":true,"changes":{(t.0.join("a[1]").display().to_string()):{"type":"update"}}}}),
+        json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":false,"changes":{(t.0.join("a1").display().to_string()):{"type":"update"}}}}),
+    ]);
+    assert_eq!(changes(&row).unwrap().origin, "Unborn branch");
+    for path in ["a[1]", "a1"] {
+        fs::write(t.0.join(path), "start\n").unwrap();
+    }
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "first"]);
+    assert_eq!(changes(&row).unwrap().origin, "No origin remote");
+    t.git(&["remote", "add", "origin", "https://example.invalid/test"]);
+    assert_eq!(changes(&row).unwrap().origin, "No cached origin branch");
+    t.git(&["update-ref", "refs/remotes/origin/task", "HEAD"]);
+    assert!(changes(&row).unwrap().origin.contains("matches"));
+    fs::write(t.0.join("a1"), "committed\n").unwrap();
+    t.git(&["commit", "-am", "second"]);
+    fs::write(t.0.join("a[1]"), "selected\n").unwrap();
+    t.git(&["add", "."]);
+    fs::write(t.0.join("a[1]"), "start\n").unwrap();
+    fs::write(t.0.join("a1"), "unrelated\n").unwrap();
+    fs::create_dir(t.0.join("sub")).unwrap();
+    let row = Row {
+        cwd: t.0.join("sub").display().to_string(),
+        ..row
+    };
+    let c = changes(&row).unwrap();
+    assert!(c.origin.contains("ahead 1"));
+    assert_eq!(c.files.len(), 3);
+    let file = Change::decode(&c.files[0].encode()).unwrap();
+    assert_eq!(
+        (file.path.as_str(), file.added, file.removed),
+        ("a[1]", Some(2), Some(2))
+    );
+    assert!(file.touched && !c.files[1].touched);
+    let diff = patch(&row, &file).unwrap();
+    assert!(
+        diff.contains("Staged")
+            && diff.contains("Unstaged")
+            && diff.contains("+selected")
+            && !diff.contains("unrelated")
+    );
+    assert!(patch(&row, &c.files[2]).unwrap().contains("+committed"));
+    t.git(&["switch", "-c", "other"]);
+    assert!(patch(&row, &file).is_err());
+}
+
+#[test]
+fn sidebar_new_files_and_links() {
+    let t = Fixture::new();
+    t.git(&["init"]);
+    fs::write(t.0.join("text"), "1\n2").unwrap();
+    fs::write(t.0.join("binary"), [0, 1]).unwrap();
+    std::os::unix::fs::symlink("text", t.0.join("link")).unwrap();
+    let row = Row {
+        cwd: t.0.display().to_string(),
+        ..Default::default()
+    };
+    let c = changes(&row).unwrap();
+    assert_eq!(c.files[0].added, Some(2));
+    assert_eq!(patch(&row, &c.files[0]).unwrap(), "+1\n+2\n");
+    for f in &c.files[1..] {
+        assert_eq!(f.added, None);
+        assert!(patch(&row, f).is_err());
+    }
+    assert!(changes(&Row { mini: true, ..row }).is_err());
+}
+
+#[test]
+fn untracked_replacement_preserves_staged_deletion() {
+    let t = Fixture::new();
+    t.git(&["init"]);
+    let path = t.0.join("invoice");
+    fs::write(&path, "old\n").unwrap();
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "base"]);
+    t.git(&["rm", "--cached", "invoice"]);
+    fs::write(&path, "new\n").unwrap();
+    let row = Row {
+        cwd: t.0.display().to_string(),
+        ..Default::default()
+    };
+    let files = changes(&row).unwrap().files;
+    assert_eq!(files.len(), 2);
+    assert!(patch(&row, &files[0]).unwrap().contains("-old"));
+    assert_eq!(patch(&row, &files[1]).unwrap(), "+new\n");
 }

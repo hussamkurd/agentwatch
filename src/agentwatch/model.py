@@ -23,6 +23,7 @@ class Row(NamedTuple):
     transcript: str = ""
     parent: Optional[tuple] = None
     branches: tuple = ()
+    preview: str = ""
 
     @property
     def identity(self):
@@ -120,10 +121,10 @@ def rollup(rows, links):
         yield row
 
 
-COMMON = ("Claude", "Codex", "Gemini")
+COMMON = ("Claude", "Codex", "OpenCode")
 AGENTS = (*COMMON, "Antigravity")
-DELEGATES = (*COMMON, "OpenCode")
-PROVIDERS = (*AGENTS, "OpenCode")
+DELEGATES = COMMON
+PROVIDERS = AGENTS
 
 
 GROUP = {

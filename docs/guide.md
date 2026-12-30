@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
-Track local Claude Code, Codex, Gemini CLI, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
+Track local Claude Code, Codex, OpenCode, Antigravity CLI and Mac mini jobs from a terminal on macOS. Sessions refresh every three seconds. The recommended Rust build needs tmux for interactive controls. Only the fallback and test harness require Python. Use the same CLI accounts and project directories you normally use. Only the agent you launch needs to be installed.
 
 ## Build and run
 
@@ -33,15 +33,19 @@ agentwatch --version
 
 Keep the export line in your shell profile if needed. Examples below use `agentwatch`. Substitute `./rust/target/release/agentwatch` when running from the checkout. The [Python fallback](rust.md#python-fallback) can coexist under `agentwatch-python`. Quit the current list before switching versions.
 
-## Google agents
+## Local OpenCode and Antigravity
 
-Press **g** for Gemini CLI or **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
+Press **Shift+P** for OpenCode. Select a local session and press **Enter** to resume it in its project using `opencode --session`. For a new session press **n** or **Shift+N**, then **Tab** twice from Claude. Install `opencode` on your PATH to launch it.
+
+AgentWatch opens the local OpenCode database read-only. It skips archived sessions and shows the project, task and last update. Archiving a parent also hides its loaded subagents. **Space** previews up to 4,096 characters from the last visible text part when the latest message is an assistant reply. A completed reply marked `stop` appears as Review. Quiet means the stored message does not confirm completion. Where available, the row shows cumulative input and output tokens. Daily usage excludes these totals.
+
+Press **i** for Google Antigravity CLI. To start Antigravity, press **n**, then **←** from Claude and choose a project. Click a saved conversation or press **Enter** to reopen it with `agy --conversation` in the selected layout.
 
 AgentWatch reads Antigravity’s local CLI summary database for recent conversations with a local workspace. It displays the title, project, activity time and reported status. Idle does not imply an unread reply. Antigravity IDE history, full transcript previews and token counts are outside this integration. Install `agy` on your PATH to open conversations.
 
 ## Review a Codex task
 
-The screenshots use fictional local sessions. To follow along, substitute a ticket or project of your own. If the list is empty, press **n**, choose an agent with **Tab**, type an existing project path and press **Enter**. Send a task in the agent prompt. Use **Ctrl+B** then **h** to see the list again.
+The screenshots use fictional local sessions from an earlier version. See the shortcut index for current provider names and keys. To follow along, substitute a ticket or project of your own. If the list is empty, press **n**, choose an agent with **Tab**, type an existing project path and press **Enter**. Send a task in the agent prompt. Use **Ctrl+B** then **h** to see the list again.
 
 ![Dashboard showing a decision, active checks and ready replies](screenshots/dashboard.png)
 
@@ -52,6 +56,23 @@ On a wide dashboard, **@branch** appears beside the ticket when the conversation
 Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a read-only strip follows the open agent even if you highlight another ticket. The first shows the ticket or provider, recorded branches and the checkout. The next one to three lines wrap the latest reply to the terminal width, keeping current activity visible. An ellipsis marks omitted text. Return with **Ctrl+B**, then **h**, and press **Space** to read the available reply. Without a reply, the strip shows activity or the task title. The dashboard refreshes the strip while it runs. Existing user-managed tmux sessions keep their own status bar.
 
 **Session** lists up to three recent branches found in provider metadata or recorded Codex branch switches. **Checkout** covers shared files, including untracked names. Its line totals compare tracked text with HEAD. For each locally available session branch, **v** also compares committed changes from its common ancestor with the cached origin default branch, falling back to local main or master. It lists up to 20 committed paths per branch. A clean checkout can still have branch commits. Other people or agents may have changed the same files. AgentWatch never fetches a branch or attributes shared edits to one author.
+
+### Review changed files
+
+Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Delegated jobs and projects outside Git have no sidebar.
+
+**Click a file** to open a read-only diff in its own tmux window. For keyboard control, press **Ctrl+B** then **→** to focus the sidebar. Use **↑** or **↓** and **Enter**. Scroll the patch with the arrows or page keys. Use **←** and **→** for long lines. **q** or **Esc** closes the patch. From the full-width list, press **q** again to return to the conversation.
+
+| Indicator | How to read it |
+| --- | --- |
+| **CHANGES** | The branch currently checked out. A different branch recorded in the conversation appears under **Session**. |
+| **Origin (cached)** | Compares commits with the last locally recorded `origin/<branch>`. Ahead means local commits, behind means origin has additional commits, and diverged means both have commits. A match can still have uncommitted edits. A missing reference leaves push status unknown. AgentWatch never fetches or pushes. |
+| **W** | Working changes. Counts add the staged and unstaged edits, even when an edit reverses an earlier one. Open the diff to see each step. |
+| **C** | Locally committed changes since the common ancestor with the cached origin branch. A file can appear in both groups. |
+| **★** | The last 2 MB of the session log contain a successful Claude edit or Codex patch for this file. Other agents may have changed the same file. An unmarked file has no confirmed edit in the available records. |
+| **+ / −** | Each group lists the largest changes first by total lines added and removed. Green means fewer than 10 lines, yellow means 10–99 and red means at least 100. A question mark means the count is unavailable. |
+
+Patches describe the shared checkout or the indicated commit range. A preview may be unavailable for a binary file, a link, an oversized file or a selection that changed before it opened.
 
 ### Need Attention
 
@@ -119,7 +140,8 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 | `o` | Use a separate Terminal window for the selected and subsequent sessions |
 | `W` | Switch between one window and a reusable second window |
 | `O` | Choose a display for the selected and subsequent sessions |
-| `R` | Start the remote control flow for local Claude or Codex |
+| `r` or `R` | Confirm remote control for local Claude or Codex |
+| `f` | Refresh the list now |
 
 **A fresh launch starts in one window.** If you quit the dashboard while its shared agent window is open, relaunching on the private server reconnects to that window. Independent windows stay separate. Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. Press **Enter** on a row to bring its Terminal tab forward for typing, even when that conversation is already open. Moving the highlight or refreshing the list leaves keyboard focus alone. If macOS cannot confirm focus, click the agent window before typing. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
 
@@ -145,7 +167,7 @@ Only tagged panes on the private server can be recovered. An older untagged serv
 
 ## Review and organize
 
-- Use arrows or j/k to move, Tab to filter, and a/c/l/g/i for all, Codex, Claude, Gemini CLI or Antigravity CLI. Use r to refresh and q to quit.
+- Use arrows or j/k to move, Tab to filter, and a/c/l/P/i for all, Codex, Claude, OpenCode or Antigravity CLI. Use f to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
 - Use d to mark the displayed revision reviewed until the dashboard closes. Press **x** to hide the selected agent and all its loaded subagents, including nested agents and linked jobs outside the current search or filter. **Shift+X** hides the visible section. **Shift+H** shows hidden rows, where **x** restores one row. Press **u** once to undo the whole action. Previously hidden agents stay hidden. These actions leave the conversation and running agent alone.
 
@@ -173,7 +195,7 @@ Activity, preview and test results use the last 256 KiB of a supported local ses
 Usage covers local calendar days. It uses up to 8 MiB per log and excludes unsupported or untimed events. Treat totals as partial. The daily view is independent of list filters. Row totals remain cumulative. To see estimates, set a blended USD price per million tokens for each provider you use. For example, with **illustrative rates only**, you could run the following command.
 
 ```sh
-export AGENTWATCH_USD_PER_MILLION='{"Claude":3.5,"Codex":2,"Gemini":1}'
+export AGENTWATCH_USD_PER_MILLION='{"Claude":3.5,"Codex":2}'
 agentwatch
 ```
 
@@ -185,7 +207,7 @@ The example records 68,770 tokens across three providers. A dash on a session me
 
 ### Control a local session
 
-Select a local Claude or Codex session and press **R**. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
+Select a local Claude or Codex session and press **r** or **Shift+R**, or choose **Remote control** from **m**. Check the task and provider. Press **y** to continue or **n** or **Esc** to cancel. **Enter** selects the highlighted option, which starts on **Cancel**. OpenCode, Antigravity and Mac mini jobs do not support this action. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
 
 ### Hand work to another machine
 
@@ -208,22 +230,22 @@ Install a version of `delegate-ssh` that supports `check --agent opencode` and `
 3. Choose **1** for the prompt alone, **2** to let OpenCode read a copy, or **3** for edits to a copy. The compatible helper disables project configuration and shell access. Tool permissions depend on the trusted host's configuration. Check the files and destination before answering **y**.
 4. Find the job under **All** or **Mini**. Reopen it to collect results or retry a connection failure on the original host. A failed run shows **Stopped**. Review any patch manually.
 
-OpenCode is a delegation target only. The local **n** and **N** pickers still start Claude, Codex, Gemini or Antigravity.
+Local OpenCode sessions use the installed CLI directly. Only delegated jobs require the SSH helper.
 
 ### Local data
 
-AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` before launch for custom locations. AgentWatch reads local CLI metadata and logs. It stores local names, pins, alert settings, visibility and interaction times in `$XDG_STATE_HOME/agentwatch/hidden.sqlite` and job summaries under `mini/`, defaulting to `~/.local/state/agentwatch`. Keep this directory private.
+AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini/antigravity-cli`. OpenCode uses `$XDG_DATA_HOME/opencode/opencode.db`, defaulting to `~/.local/share/opencode/opencode.db`. Set `CODEX_HOME` or `CLAUDE_CONFIG_DIR` before launch for custom locations. AgentWatch reads local CLI metadata and logs. It stores local names, pins, alert settings, visibility and interaction times in `$XDG_STATE_HOME/agentwatch/hidden.sqlite` and job summaries under `mini/`, defaulting to `~/.local/state/agentwatch`. Keep this directory private.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **r**. Check the CLI account, log directory and `--hours` setting. |
+| Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **f**. Check the CLI account, log directory and `--hours` setting. |
 | Side pane stays open | Release Control and B before typing lowercase **h**. Click the open session’s row or empty sidebar space, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
 | **N** or **D** types a letter | The agent has focus. Use **Ctrl+B** then **Shift+N** or **Shift+D** on the private server. |
 | No standalone window | Check macOS Automation permission for the calling app to control Terminal. Verify that the executable still exists at the launch path. |
 | Delegation cannot start | Select a source with a task and valid project directory. Verify the external helper and SSH destination. Use the saved thread if the live pane lacks an ID. |
-| A job appears stuck | Check the actual console for an unfinished tool or missing completion event. Refresh with **r**. Archiving only changes visibility. |
+| A job appears stuck | Check the actual console for an unfinished tool or missing completion event. Refresh with **f**. Archiving only changes visibility. |
 | A second dashboard cannot attach | Return to the first dashboard and quit with **q**. Relaunch from a regular shell. |
 | Git or preview is empty | Confirm the directory is a Git checkout and the local session log has a recent answer. Some provider events lack this information. |
 

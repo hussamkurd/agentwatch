@@ -22,20 +22,12 @@ class Insight(NamedTuple):
     branches: tuple = ()
 
 
-def _records(path, app, size, limit):
+def _records(path, size, limit):
     with path.open("rb") as stream:
         stream.seek(max(0, size - limit))
         raw = stream.read(limit)
     if size > limit:
         raw = raw.partition(b"\n")[2]
-    if app == "Gemini" and path.suffix == ".json":
-        try:
-            snapshot = json.loads(raw)
-        except (ValueError, RecursionError):
-            return
-        if isinstance(snapshot, dict) and isinstance(snapshot.get("messages"), list):
-            yield from (m for m in snapshot["messages"] if isinstance(m, dict))
-        return
     for line in raw.splitlines():
         try:
             event = json.loads(line)
@@ -43,11 +35,6 @@ def _records(path, app, size, limit):
             continue
         if not isinstance(event, dict) or event.get("isSidechain"):
             continue
-        if app == "Gemini":
-            initial = event.get("$set", event)
-            if isinstance(initial, dict) and isinstance(initial.get("messages"), list):
-                yield from (m for m in initial["messages"] if isinstance(m, dict))
-                continue
         yield event
 
 
@@ -100,6 +87,8 @@ def _tool(name, args):
 
 
 def inspect_row(row):
+    if row.preview:
+        return Insight(preview=row.preview)
     return _read(row, _inspect, Insight())
 
 
@@ -108,7 +97,7 @@ def _inspect(path, app, size, inode, modified):
     activity = preview = attention = tests = ""
     branches = {}
     calls = {}
-    for event in _records(path, app, size, 256 * 1024):
+    for event in _records(path, size, 256 * 1024):
         try:
             kind = event.get("type")
             branch = event.get("gitBranch")
@@ -206,31 +195,6 @@ def _inspect(path, app, size, inode, modified):
                         if label == "tests" and isinstance(failed, bool):
                             tests = "Tests failed" if failed else "Tests passed"
                         activity = "Finished " + label
-            elif app == "Gemini":
-                if kind == "user":
-                    activity = attention = ""
-                elif kind == "error":
-                    attention = "Turn failed"
-                elif kind == "gemini":
-                    text = _text(event.get("content"))
-                    if text:
-                        preview, activity = text, ""
-                    for call in event.get("toolCalls") or ():
-                        label = _tool(call.get("name"), call.get("args"))
-                        if label == "tests":
-                            tests = ""
-                        status = call.get("status")
-                        if status in ("error", "failed", "success"):
-                            attention = "" if status == "success" else "Tool failed"
-                            activity = "Finished " + label
-                            if label == "tests":
-                                tests = "Tests failed" if attention else "Tests passed"
-                        elif status == "blocked":
-                            attention = "Tool blocked"
-                        elif status == "awaiting_approval":
-                            attention = "Approval needed"
-                        elif status in ("running", "executing", "in_progress", "pending"):
-                            activity = "Running " + label
         except (AttributeError, TypeError, KeyError, ValueError, RecursionError):
             continue
     return Insight(activity, preview, attention, tests, tuple(reversed(branches))[:3])
@@ -251,7 +215,7 @@ def _daily(path, app, size, inode, modified, day):
     counts = {}
     high = None
     previous = 0
-    for event in _records(path, app, size, 8 * 1024 * 1024):
+    for event in _records(path, size, 8 * 1024 * 1024):
         try:
             if app == "Codex":
                 payload = event["payload"]
@@ -276,9 +240,6 @@ def _daily(path, app, size, inode, modified, day):
                 continue
             if app == "Claude" and event.get("type") == "assistant":
                 ident, total = message_tokens(event)
-            elif app == "Gemini" and event.get("type") == "gemini":
-                ident = event["id"]
-                total = event["tokens"]["total"]
             else:
                 continue
             if ident and type(total) is int and total >= 0:
@@ -317,3 +278,37 @@ def usage_lines(rows):
     estimate = f"~USD {sum(costs):,.4f}" if len(costs) == len(totals) else "cost unknown"
     lines.append(f"Total · {sum(totals.values()):,} tokens · {estimate}")
     return lines
+
+
+def edited_files(row):
+    if row.app not in ("Claude", "Codex"):
+        return set()
+    return _read(row, _edits, set(), Path(row.cwd))
+
+
+@lru_cache(maxsize=32)
+def _edits(path, app, size, inode, modified, cwd):
+    paths, calls = set(), {}
+    for e in _records(path, size, 2_000_000):
+        try:
+            if app == "Codex":
+                p = e.get("payload", {})
+                if (e.get("type") == "event_msg" and p.get("type") == "patch_apply_end"
+                        and p.get("success") is True):
+                    for name, change in p["changes"].items():
+                        paths.add(cwd / name)
+                        if change.get("move_path"):
+                            paths.add(cwd / change["move_path"])
+                continue
+            for part in e["message"]["content"]:
+                if (e["type"] == "assistant" and part["type"] == "tool_use"
+                        and part["name"] in ("Edit", "Write", "MultiEdit")):
+                    calls[part["id"]] = cwd / part["input"]["file_path"]
+                if e["type"] == "user" and part["type"] == "tool_result":
+                    name = calls.pop(part["tool_use_id"], None)
+                    if (name and part.get("is_error") is False
+                            and part.get("status") in (None, "success")):
+                        paths.add(name)
+        except (KeyError, TypeError, AttributeError):
+            continue
+    return paths

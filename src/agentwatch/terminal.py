@@ -12,6 +12,7 @@ import sys
 import time
 import uuid
 from contextlib import suppress
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from .mini import JOB_ID
@@ -30,6 +31,10 @@ def _binary(app):
 def command(row: Row):
     if row.mini:
         return [sys.executable, EXECUTABLE, "--mini-job", row.sid]
+    if row.app == "OpenCode":
+        if not re.fullmatch(r"ses_[a-zA-Z0-9_-]{1,128}", row.sid):
+            raise ValueError("Invalid OpenCode session ID")
+        return [_binary(row.app), "--session", row.sid]
     if not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", row.sid):
         raise ValueError("Invalid session UUID")
     binary = _binary(row.app)
@@ -188,7 +193,7 @@ def _layout(fields):
 
 def new_command(app, sid):
     argv = [_binary(app)]
-    if app in ("Claude", "Gemini"):
+    if app == "Claude":
         argv.extend(["--session-id", sid])
     return argv
 
@@ -206,8 +211,64 @@ def tag_agent(pane, key, cwd):
 
 
 def new_id(app, sid):
-    # Codex and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
-    return "live-" + sid if app in ("Codex", "Antigravity") else sid
+    # Codex, OpenCode and Antigravity assign their own IDs. Keep the PTY addressable without guessing a thread.
+    return "live-" + sid if app in ("Codex", "Antigravity", "OpenCode") else sid
+
+
+def _literal_args(*args):
+    # tmux splits a trailing semicolon even when argv bypasses the shell.
+    return tm(*(arg[:-1] + r"\;" if arg.endswith(";") else arg for arg in args))
+
+
+def _close_sidebar(owner):
+    if private_tmux():
+        panes = tm("list-panes", "-s", "-t", owner, "-F",
+                   "#{pane_id} #{@aw_changes_owner} #{@aw_full_owner} #{@aw_diff_owner}")
+        for line in panes.splitlines():
+            pane, *owners = line.split()
+            if owner in owners:
+                with suppress(ValueError):
+                    tm("kill-pane", "-t", pane)
+
+
+def _sync_sidebar(owner, row, previous):
+    layout = tm("list-panes", "-t", owner, "-F",
+                "#{pane_id} #{pane_width} #{session_attached} #{?@aw_changes_toggle,1,0} "
+                "#{?@aw_changes_off,1,0} #{@aw_changes_owner}")
+    width = 0
+    toggle = enabled = False
+    sidebar = None
+    for line in layout.splitlines():
+        pane, size, attached, request, off, *tag = line.split()
+        if pane == owner:
+            width += int(size)
+            toggle = request == "1"
+            enabled = attached != "0" and off != "1"
+        elif tag == [owner]:
+            width += int(size) + 1
+            sidebar = pane
+    if toggle:
+        tm("set-option", "-pu", "-t", owner, "@aw_changes_toggle")
+        enabled = sidebar is None
+        tm("set-option", "-p", "-t", owner, "@aw_changes_off", "0" if enabled else "1")
+    branch = row.branches[0] if row.branches else ""
+    wide = width >= 112
+    if sidebar:
+        if enabled and wide and previous == (row.transcript, branch):
+            return
+        tm("kill-pane", "-t", sidebar)
+    if not enabled or (not wide and not toggle):
+        return
+    path = Path(row.cwd)
+    if not any((directory / ".git").exists() for directory in (path, *path.parents)):
+        return
+    args = (["split-window", "-dh", "-l", "40", "-t", owner] if wide
+            else ["new-window", "-t", tm("display-message", "-p", "-t", owner, "#{session_id}:"),
+                  "-n", "Changes"])
+    pane = _literal_args(*args, "-P", "-F", "#{pane_id}", sys.executable, EXECUTABLE, "--changes",
+              owner, row.app, row.cwd, row.transcript, branch, *([] if wide else ["full"]))
+    tag = "@aw_changes_owner" if wide else "@aw_full_owner"
+    tm("set-option", "-p", "-t", pane, tag, owner)
 
 
 class Panes:
@@ -215,6 +276,7 @@ class Panes:
         self.viewer = None
         self.shared_pane = None
         self.attaching_until = 0
+        self.sources = {}
         self.contexts = {}
         self.visible = {}
         self.status_height = None
@@ -289,11 +351,18 @@ class Panes:
             return
         by_id = {row.identity: row for row in rows}
         current = {}
+        sources = {}
         height = 1
         for key, pane in self.opened.items():
             if pane not in self.visible or key[:2] not in by_id:
+                if pane in self.sources:
+                    sources[pane] = self.sources[pane]
                 continue
             row = by_id[key[:2]]
+            if not row.mini and not JOB_ID.fullmatch(row.sid):
+                with suppress(ValueError, OSError, subprocess.TimeoutExpired):
+                    _sync_sidebar(pane, row, self.sources.get(pane))
+                sources[pane] = row.transcript, row.branches[0] if row.branches else ""
             info = insights[row.identity]
             summary = "Task · " + short_title(row)
             if info.preview:
@@ -319,6 +388,7 @@ class Panes:
                 except (ValueError, OSError, subprocess.TimeoutExpired):
                     continue
             current[pane] = state
+        self.sources = sources
         self.contexts = current
         if self.status_height != height and self.home:
             with suppress(ValueError, OSError, subprocess.TimeoutExpired):
@@ -346,6 +416,7 @@ class Panes:
         visible = tm("list-panes", "-t", self.home, "-F", "#{pane_id}").splitlines()
         for key, pane in self.opened.items():
             if pane in visible and (identity is None or key[:2] == identity):
+                _close_sidebar(pane)
                 tm("break-pane", "-d", "-s", pane)
                 tm("select-pane", "-t", self.home)
                 return True
@@ -424,6 +495,7 @@ class Panes:
 
     def _attach(self, pane, bounds, shared):
         name = self.windows[pane]
+        tm("select-pane", "-t", pane)
         if shared and self.viewer_attached():
             tty, previous = self.viewer
             if previous != name:
@@ -454,6 +526,7 @@ class Panes:
             if previous and tm("display-message", "-p", "-t", pane, "#{session_name}") == previous:
                 return self._attach(pane, bounds, shared)
             # Move the live PTY to an independent session, preserving the process.
+            _close_sidebar(pane)
             empty = tm(*create, "/bin/sleep", "120")
             tm("join-pane", "-d", "-s", pane, "-t", empty)
             tm("kill-pane", "-t", empty)
@@ -463,7 +536,7 @@ class Panes:
             reuse = argv is None
             if argv is None:
                 argv = command(row)
-            pane = tm(*create, sys.executable, "-c", RUN_SESSION, row.cwd, *argv)
+            pane = _literal_args(*create, sys.executable, "-c", RUN_SESSION, row.cwd, *argv)
             if reuse or shared:
                 tag_agent(pane, key, row.cwd)
             self.opened[key] = pane
@@ -479,7 +552,8 @@ class Panes:
             raise
 
     def active_source(self, rows, selected):
-        active = tm("list-panes", "-t", self.home, "-f", "#{pane_active}", "-F", "#{pane_id}")
+        active = tm("list-panes", "-t", self.home, "-f", "#{pane_active}", "-F",
+                    "#{?@aw_changes_owner,#{@aw_changes_owner},#{pane_id}}")
         if active == self.home:
             return selected
         tm("select-pane", "-t", self.home)
@@ -569,16 +643,18 @@ class Panes:
         window = layout[self.home]
         for pane in self.opened.values():
             if layout.get(pane) == window:
+                _close_sidebar(pane)
                 tm("break-pane", "-d", "-s", pane)
         width = int(tm("display-message", "-p", "-t", self.home, "#{pane_width}"))
         side = min(52, max(26, round(width * 0.30)))
         size = str(max(12, width - side - 1))
         if target in layout:
+            _close_sidebar(target)
             tm("join-pane", "-h", "-l", size, "-s", target, "-t", self.home)
             self.windows.pop(target, None)
         else:
             # Separate argv entries keep shell syntax out of the command.
-            target = tm(
+            target = _literal_args(
                 "split-window",
                 "-h",
                 "-l",
@@ -647,22 +723,23 @@ except OSError as error:
 
 
 def mouse_setup():
+    ui = "#{||:#{@aw_home},#{||:#{@aw_changes_owner},#{||:#{@aw_full_owner},#{@aw_diff_owner}}}}"
     # These settings apply only to the private AgentWatch server.
     tm("set-option", "-g", "mouse", "on")
     tm("set-option", "-g", "word-separators", " ")
     tm("set-option", "-s", "copy-command", "/usr/bin/pbcopy")
-    tm("bind-key", "-n", "MouseDown1Pane", "if-shell", "-F", "-t", "=", "#{@aw_home}",
+    tm("bind-key", "-n", "MouseDown1Pane", "if-shell", "-F", "-t", "=", ui,
        "select-pane -t = ; send-keys -M", "select-pane -t =")
     # tmux ends a drag with MouseDragEnd rather than MouseUp.
     tm("bind-key", "-n", "MouseDrag1Pane", "if-shell", "-F", "-t", "=",
-       "#{||:#{@aw_home},#{pane_in_mode}}", "send-keys -M", "copy-mode -M")
+       "#{||:" + ui + ",#{pane_in_mode}}", "send-keys -M", "copy-mode -M")
     # Only the tmux pane ID reaches the shell. Read the URL as data.
     cmd = shlex.join([sys.executable, EXECUTABLE, "--open-pane-link"]) + " #{pane_id}"
 
     url = "#{?mouse_hyperlink,#{mouse_hyperlink},#{mouse_word}}"
     tm(
         "bind-key", "-n", "MouseUp1Pane", "if-shell", "-F", "-t", "=",
-        "#{@aw_home}", "send-keys -M",
+        ui, "send-keys -M",
         'if-shell -F "#{m/ri:^https?://,' + url + '}" { '
         'set-option -pF -t = @aw_link "' + url + '" ; run-shell -b ' + shlex.quote(cmd) + ' }',
     )
@@ -744,24 +821,11 @@ def launch(hours, private_server, dashboard):
         tm("set-option", "-p", "-t", home, "@aw_home", "1")
         window = tm("display-message", "-p", "-t", home, "#{window_id}")
         for key in ("h", "H"):
-            tm(
-                "bind-key",
-                key,
-                "select-window",
-                "-t",
-                window,
-                r"\;",
-                "if-shell",
-                "-F",
-                "-t",
-                home,
-                "#{==:#{window_panes},2}",
-                "break-pane -d -s " + window + ".1",
-                r"\;",
-                "select-pane",
-                "-t",
-                home,
-            )
+            tm("bind-key", key, "select-window", "-t", window, r"\;",
+               "select-pane", "-t", home, r"\;", "send-keys", "-t", home, "b")
+        tm("bind-key", "v", "if-shell", "-F", "#{@aw_agent}",
+           f"set-option -p @aw_changes_toggle 1 ; send-keys -t {home} F9",
+           'if-shell -F "#{||:#{@aw_changes_owner},#{@aw_full_owner}}" "send-keys q"')
         # Keep unprefixed letters available to the agent's prompt.
         for key, action in (("D", "F12"), ("O", "F11")):
             tm(
@@ -793,7 +857,7 @@ def launch(hours, private_server, dashboard):
             "set-option",
             "-g",
             "status-right",
-            " Ctrl+b then D delegate · N window · h back · q quit ",
+            " Ctrl+b then v changes · D delegate · N window · h back · q quit ",
         )
     try:
         curses.wrapper(dashboard, hours)

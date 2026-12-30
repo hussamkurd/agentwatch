@@ -45,7 +45,7 @@ def run(suite):
         root = Path(directory)
         (root / "sessions").mkdir()
         (root / "tmux").symlink_to(shutil.which("tmux"))
-        for name in ("codex", "claude", "gemini", "open", "osascript", "pbcopy"):
+        for name in ("codex", "claude", "opencode", "open", "osascript", "pbcopy"):
             stub = root / name
             stub.write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/unexpected"\nexit 1\n')
             stub.chmod(0o755)
@@ -89,6 +89,7 @@ if __name__ == "__main__":
         "background",
         "antigravity",
         "dashboard",
+        "sidebar",
         "mouse",
         "windows",
         "layout",

@@ -7,7 +7,7 @@ pub const FILTERS: [&str; 15] = [
     "All",
     "Codex",
     "Claude",
-    "Gemini",
+    "OpenCode",
     "Antigravity",
     "Mini",
     ATTENTION,

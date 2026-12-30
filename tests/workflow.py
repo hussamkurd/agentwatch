@@ -56,10 +56,10 @@ with dashboard():
     assert not alerts.exists()
     assert "Codex (0)" in press("c")
     save(1, "alpha", "Review")
-    press("r")
+    press("f")
     wait_for(lambda: alerts.read_text() if alerts.exists() else "", "finished")
     assert "1/3  alpha - Mini · Private job 1" in press("!")
     assert "alerts off" in press("A")
     save(1, "alpha", "Require input")
-    assert "Retry remote job" in press("r")
+    assert "Retry remote job" in press("f")
     assert alerts.read_text().splitlines() == ["A session finished."]

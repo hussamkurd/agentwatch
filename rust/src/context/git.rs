@@ -137,6 +137,7 @@ impl Repo<'_> {
             .current_dir(self.cwd)
             .args([
                 "--no-optional-locks",
+                "--literal-pathspecs",
                 "-c",
                 "core.fsmonitor=false",
                 "-c",
@@ -155,7 +156,7 @@ impl Repo<'_> {
         output.rewind()?;
         let mut buf = Vec::new();
         output.read_to_end(&mut buf)?;
-        Ok(String::from_utf8_lossy(&buf).into_owned())
+        Ok(String::from_utf8(buf)?)
     }
     fn delta(&self, span: &str) -> Result<(Vec<String>, u64, u64)> {
         let diff = self.read(&[
@@ -243,7 +244,7 @@ impl Repo<'_> {
 fn count(n: usize) -> String {
     format!("{n} file{}", if n == 1 { "" } else { "s" })
 }
-fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
+fn repository(cwd: &str) -> Result<Repo<'_>> {
     let mut repo = Repo {
         cwd,
         deadline: Instant::now() + Duration::from_secs(2),
@@ -271,6 +272,10 @@ fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
             ]);
         }
     }
+    Ok(repo)
+}
+fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
+    let repo = repository(cwd)?;
     let status = repo.read(&[
         "status",
         "--branch",
@@ -347,4 +352,325 @@ fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
     }
     lines.extend(files);
     Ok(Report { lines, compact })
+}
+
+#[derive(Clone, Debug)]
+pub struct Changes {
+    pub branch: String,
+    pub origin: String,
+    pub files: Vec<Change>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    pub path: String,
+    pub status: String,
+    pub added: Option<u64>,
+    pub removed: Option<u64>,
+    pub scope: String,
+    pub touched: bool,
+    root: String,
+    revision: String,
+    head: String,
+}
+
+impl Change {
+    pub fn encode(&self) -> String {
+        serde_json::json!([
+            self.path,
+            self.status,
+            self.added,
+            self.removed,
+            self.scope,
+            self.touched,
+            self.root,
+            self.revision,
+            self.head
+        ])
+        .to_string()
+    }
+    pub fn decode(s: &str) -> Result<Self> {
+        let (path, status, added, removed, scope, touched, root, revision, head) =
+            serde_json::from_str(s)?;
+        Ok(Self {
+            path,
+            status,
+            added,
+            removed,
+            scope,
+            touched,
+            root,
+            revision,
+            head,
+        })
+    }
+}
+
+const DIFF: &[&str] = &[
+    "diff",
+    "--no-relative",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--ignore-submodules=all",
+    "--no-color",
+];
+impl Repo<'_> {
+    fn origin(&self, branch: &str, oid: &str) -> Result<(String, Option<String>)> {
+        if oid == "(initial)" {
+            return Ok(("Unborn branch".into(), None));
+        }
+        if branch == "(detached)" {
+            return Ok(("Detached HEAD".into(), None));
+        }
+        if !self.read(&["remote"])?.lines().any(|s| s == "origin") {
+            return Ok(("No origin remote".into(), None));
+        }
+        let reference = format!("refs/remotes/origin/{branch}");
+        let refs = self.read(&[
+            "for-each-ref",
+            "--format=%(refname)%09%(objectname)",
+            &reference,
+        ])?;
+        let Some(remote) = refs
+            .lines()
+            .filter_map(|s| s.split_once('\t'))
+            .find(|(name, _)| *name == reference)
+            .map(|(_, id)| id)
+        else {
+            return Ok(("No cached origin branch".into(), None));
+        };
+        let distance = self.read(&[
+            "rev-list",
+            "--left-right",
+            "--count",
+            &format!("{oid}...{remote}"),
+            "--",
+        ])?;
+        let (ahead, behind) = distance.trim().split_once('\t').context("Missing counts")?;
+        let state = match (ahead, behind) {
+            ("0", "0") => "matches".into(),
+            ("0", _) => format!("behind {behind}"),
+            (_, "0") => format!("ahead {ahead}"),
+            _ => format!("diverged +{ahead} -{behind}"),
+        };
+        Ok((
+            format!("Origin (cached) · {state}"),
+            (ahead != "0").then(|| format!("{remote}...{oid}")),
+        ))
+    }
+    fn stats(
+        &self,
+        args: &[&str],
+        files: &mut HashMap<String, Change>,
+        template: &Change,
+    ) -> Result<()> {
+        let result = self.read(&[DIFF, &["--numstat", "-z"], args, &["--"]].concat())?;
+        for line in result.split_terminator('\0') {
+            let mut fields = line.splitn(3, '\t');
+            let (Some(a), Some(d), Some(path)) = (fields.next(), fields.next(), fields.next())
+            else {
+                anyhow::bail!("Invalid diff")
+            };
+            let file = files.entry(path.to_owned()).or_insert_with(|| Change {
+                path: path.into(),
+                ..template.clone()
+            });
+            file.added = file.added.zip(a.parse::<u64>().ok()).map(|(a, b)| a + b);
+            file.removed = file.removed.zip(d.parse::<u64>().ok()).map(|(a, b)| a + b);
+        }
+        Ok(())
+    }
+}
+
+fn untracked(root: &str, path: &str, budget: &mut u64) -> Result<String> {
+    let path = Path::new(root).join(path);
+    let meta = path.symlink_metadata()?;
+    ensure!(meta.is_file(), "Unsafe untracked file or link");
+    ensure!(meta.len() <= 2_000_000, "Oversized untracked file");
+    *budget = budget.saturating_sub(meta.len().max(4096));
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW_ANY | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(file.metadata()?.is_file(), "Unsafe untracked file");
+    let mut bytes = vec![];
+    file.take(2_000_001).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 2_000_000, "Oversized untracked file");
+    ensure!(!bytes.contains(&0), "Binary file");
+    String::from_utf8(bytes).context("Binary or non-UTF-8 file")
+}
+
+pub fn changes(row: &Row) -> Result<Changes> {
+    ensure!(
+        !row.mini && Path::new(&row.cwd).is_absolute(),
+        "No local checkout"
+    );
+    let repo = repository(&row.cwd)?;
+    let root = repo.read(&["rev-parse", "--show-toplevel"])?;
+    let root = root.strip_suffix('\n').context("Missing root")?;
+    let status = repo.read(&[
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "-z",
+        "--no-renames",
+        "--no-ahead-behind",
+        "--untracked-files=all",
+        "--ignore-submodules=all",
+    ])?;
+    let mut lines = status.split_terminator('\0');
+    let oid = lines
+        .next()
+        .and_then(|s| s.strip_prefix("# branch.oid "))
+        .context("Missing HEAD")?;
+    let name = lines
+        .next()
+        .and_then(|s| s.strip_prefix("# branch.head "))
+        .context("Missing branch")?;
+    let branch = if name == "(detached)" {
+        format!("detached {}", &oid[..8])
+    } else {
+        name.to_owned()
+    };
+    let (mut origin, revision) = repo
+        .origin(name, oid)
+        .unwrap_or_else(|_| ("Origin unavailable".into(), None));
+    let mut template = Change {
+        path: String::new(),
+        status: "M".into(),
+        added: Some(0),
+        removed: Some(0),
+        scope: "Checkout".into(),
+        touched: false,
+        root: root.into(),
+        revision: String::new(),
+        head: format!("{name} {oid}"),
+    };
+    let mut files = HashMap::new();
+    let mut untracked_files = Vec::new();
+    let mut budget = 8_000_000;
+    let scan_deadline = Instant::now() + Duration::from_secs(1);
+    for line in lines {
+        let (status, path) = if let Some(path) = line.strip_prefix("? ") {
+            ("??", path)
+        } else if line.starts_with("1 ") || line.starts_with("u ") {
+            (
+                &line[2..4],
+                line.splitn(if line.starts_with("1 ") { 9 } else { 11 }, ' ')
+                    .last()
+                    .context("Missing path")?,
+            )
+        } else {
+            continue;
+        };
+        let mut f = Change {
+            path: path.into(),
+            status: status.into(),
+            ..template.clone()
+        };
+        if status == "??" || line.starts_with("u ") {
+            f.added = if status == "??" && budget > 0 && Instant::now() < scan_deadline {
+                untracked(root, path, &mut budget)
+                    .ok()
+                    .map(|s| s.lines().count() as u64)
+            } else {
+                None
+            };
+            f.removed = f.added.map(|_| 0);
+        }
+        // A staged deletion and its untracked replacement can share a path.
+        if status == "??" {
+            f.scope = "Untracked".into();
+            untracked_files.push(f);
+        } else {
+            files.insert(path.into(), f);
+        }
+    }
+    if !files.is_empty() {
+        repo.stats(&["--cached"], &mut files, &template)?;
+        repo.stats(&[], &mut files, &template)?;
+    }
+    let touched = super::edited_files(row);
+    // Git reports a physical root even when the session opened a symlinked checkout.
+    let mut session_root = Path::new(&row.cwd);
+    if let Ok(cwd) = session_root.canonicalize()
+        && let Ok(relative) = cwd.strip_prefix(root)
+    {
+        for _ in relative.components() {
+            session_root = session_root.parent().unwrap_or(Path::new(root));
+        }
+    }
+    if !session_root
+        .canonicalize()
+        .is_ok_and(|p| p == Path::new(root))
+    {
+        session_root = Path::new(root);
+    }
+    let mut result = vec![];
+    let mut append = |files: Vec<Change>| {
+        let start = result.len();
+        for mut f in files {
+            f.touched = touched.contains(&Path::new(root).join(&f.path))
+                || touched.contains(&session_root.join(&f.path));
+            result.push(f);
+        }
+        result[start..].sort_by(|a, b| {
+            let count = |f: &Change| f.added.zip(f.removed).map(|(x, y)| x + y);
+            count(b).cmp(&count(a)).then_with(|| a.path.cmp(&b.path))
+        });
+    };
+    append(files.into_values().chain(untracked_files).collect());
+    if let Some(span) = revision {
+        template.scope = "Committed · origin...HEAD".into();
+        template.status = "C".into();
+        template.revision = span.clone();
+        let mut committed = HashMap::new();
+        if repo.stats(&[&span], &mut committed, &template).is_ok() {
+            append(committed.into_values().collect())
+        } else {
+            origin.push_str(" · diff unavailable")
+        }
+    }
+    Ok(Changes {
+        branch,
+        origin,
+        files: result,
+    })
+}
+
+pub fn patch(row: &Row, file: &Change) -> Result<String> {
+    ensure!(
+        changes(row)?.files.contains(file),
+        "Selection changed. Refresh and try again."
+    );
+    if file.status == "??" {
+        let s = untracked(&file.root, &file.path, &mut 2_000_000)?;
+        if s.is_empty() {
+            return Ok("Empty untracked file".into());
+        }
+        return Ok(s.lines().map(|l| format!("+{l}\n")).collect());
+    }
+    let repo = repository(&file.root)?;
+    let mut result = String::new();
+    let ranges = if file.revision.is_empty() {
+        vec![
+            ("Staged · HEAD → index", vec!["--cached"]),
+            ("Unstaged · index → worktree", vec![]),
+        ]
+    } else {
+        vec![("Committed · origin...HEAD", vec![file.revision.as_str()])]
+    };
+    for (label, args) in ranges {
+        let diff = repo
+            .read(&[DIFF, &args, &["--", &file.path]].concat())
+            .context("Diff unavailable or oversized")?;
+        if !diff.is_empty() {
+            result.push_str(&format!("{label}\n{diff}"));
+        }
+    }
+    if result.is_empty() {
+        result.push_str("No patch available")
+    }
+    Ok(result)
 }

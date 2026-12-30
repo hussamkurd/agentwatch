@@ -47,13 +47,13 @@ import sys
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
+from build import SOURCE, sources
 
 candidate = Path(sys.argv[1]) / "dist/agentwatch"
-source = Path("src")
-files = {p.relative_to(source).as_posix(): p.read_bytes() for p in source.rglob("*.py")}
+files = {p.relative_to(SOURCE).as_posix(): p.read_bytes() for p in sources()}
 with ZipFile(candidate) as archive:
     if files != {name: archive.read(name) for name in archive.namelist()}:
-        sys.exit("Local Python files differ from the tested build")
+        sys.exit("Local package files differ from the tested build")
 
 dest = Path("dist/agentwatch")
 dest.parent.mkdir(exist_ok=True)
