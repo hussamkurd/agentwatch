@@ -140,8 +140,13 @@ try:
         read.send(b"\x02v")
         full = wait_for(lambda: owned("full"), side).split()[0]
         wait_for(lambda: private("capture-pane", "-p", "-t", full), "example.txt")
-        private("send-keys", "-t", full, "q")
-        wait_for(lambda: str(not owned("full")), "True")
+        private("send-keys", "-t", full, "Enter")
+        wait_for(lambda: owned("diff"), side)
+        read.send(b"\x02h")
+        wait_for(lambda: str(not owned("full") and not owned("diff")), "True")
+        wait_for(lambda: private("list-panes", "-t", first, "-F", "#{pane_id}").strip(), first)
+        private("send-keys", "-t", first, "Enter")
+        wait_for(lambda: private("list-panes", "-t", first, "-F", "#{pane_id}"), side)
         private("resize-window", "-t", side, "-x", "190")
         sidebar = wait_for(lambda: owned("changes"), side).split()[0]
         assert private("display-message", "-p", "-t", side, "#{pane_active}") == "1"
@@ -238,7 +243,9 @@ echo "placed $(cat "$HOME/tty")"''')
                 private("send-keys", "-t", current, "o", "W")
                 late = wait_for((root / "attach").read_text, "attach-session")
                 screen = lambda: private("capture-pane", "-p", "-t", current)
-                wait_for(screen, "One window")
+                # The previous return notice can still be visible while the new launch is pending.
+                wait_for(lambda: str(not private("show-options", "-gqv", "@aw_pending")), "True")
+                wait_for(screen, "One window · agent beside the list")
                 with launch(f"({late}) && echo cancelled") as delayed:
                     wait_for(delayed, b"cancelled")
                 assert not viewer()

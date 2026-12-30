@@ -323,9 +323,10 @@ def changes(row):
             files[path] = entry._replace(added=added, removed=removed)
 
     def ranked(files):
-        return sorted(files.values(), key=lambda f: (1 if f.added is None else -(f.added + f.removed), f.path))
+        return sorted(files, key=lambda f: (1 if f.added is None else -(f.added + f.removed), f.path))
 
     files = {}
+    untracked_files = []
     budget = [8_000_000]
     deadline = time.monotonic() + 1
     for line in lines:
@@ -338,20 +339,21 @@ def changes(row):
                     added = data.count("\n") + int(bool(data) and not data.endswith("\n"))
                 except (OSError, ValueError):
                     pass
-            files[path] = file(path, "??")._replace(added=added, removed=0 if added is not None else None)
+            untracked_files.append(file(path, "??")._replace(
+                scope="Untracked", added=added, removed=0 if added is not None else None))
         elif line.startswith(("1 ", "u ")):
             path = line.split(" ", 8 if line.startswith("1 ") else 10)[-1]
             entry = file(path, line[2:4])
             files[path] = entry if line.startswith("1 ") else entry._replace(added=None, removed=None)
-    if any(f.status != "??" for f in files.values()):
+    if files:
         stats(files, "--cached")
         stats(files)
-    result = ranked(files)
+    result = ranked([*files.values(), *untracked_files])
     if span:
         committed = {}
         try:
             stats(committed, span, revision=span)
-            result.extend(ranked(committed))
+            result.extend(ranked(committed.values()))
         except (ValueError, subprocess.SubprocessError):
             origin += " · diff unavailable"
     return Changes(branch, origin, result)

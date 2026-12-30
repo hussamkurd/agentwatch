@@ -314,3 +314,23 @@ fn sidebar_new_files_and_links() {
     }
     assert!(changes(&Row { mini: true, ..row }).is_err());
 }
+
+#[test]
+fn untracked_replacement_preserves_staged_deletion() {
+    let t = Fixture::new();
+    t.git(&["init"]);
+    let path = t.0.join("invoice");
+    fs::write(&path, "old\n").unwrap();
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "base"]);
+    t.git(&["rm", "--cached", "invoice"]);
+    fs::write(&path, "new\n").unwrap();
+    let row = Row {
+        cwd: t.0.display().to_string(),
+        ..Default::default()
+    };
+    let files = changes(&row).unwrap().files;
+    assert_eq!(files.len(), 2);
+    assert!(patch(&row, &files[0]).unwrap().contains("-old"));
+    assert_eq!(patch(&row, &files[1]).unwrap(), "+new\n");
+}

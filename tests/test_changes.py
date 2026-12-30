@@ -84,6 +84,18 @@ class ChangesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             changes(self.row._replace(mini=True))
 
+    def test_untracked_replacement_preserves_staged_deletion(self):
+        path = self.repo / "invoice"
+        path.write_text("old\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "base")
+        self.git("rm", "--cached", "invoice")
+        path.write_text("new\n")
+        deleted, added = changes(self.row).files
+        self.assertEqual((deleted.status, added.status), ("D.", "??"))
+        self.assertIn("-old", patch(self.row, deleted))
+        self.assertEqual(patch(self.row, added), "+new\n")
+
     def test_conflict_remains_selectable(self):
         name = self.repo / "conflict"
         name.write_text("base\n")

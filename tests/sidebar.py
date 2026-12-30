@@ -1,6 +1,7 @@
 """Exercise the real viewer and standalone diff through a private test server."""
 import os
 import subprocess
+import time
 import uuid
 from functools import partial
 
@@ -96,8 +97,13 @@ try:
     outer("send-keys", "-l", f"\033[<0;{x};{y}M\033[<0;{x};{y}m")
     patch = wait_for(lambda: private("capture-pane", "-p"), "+updated")
     assert "-old" in patch and "+large" not in patch, patch
+    # Leave the diff open across refreshes, then verify the same sidebar survives.
+    before = private("list-panes", "-t", first, "-F", "#{pane_id}")
+    time.sleep(3.5)
     outer("send-keys", "q")
     wait_for(lambda: private("display-message", "-p", "#{pane_id}"), first)
+    time.sleep(3.5)
+    assert private("list-panes", "-t", first, "-F", "#{pane_id}") == before
     assert "draft" in private("capture-pane", "-p")
     outer("send-keys", "C-b", "h")
     wait_for(lambda: private("display-message", "-p", "#{pane_id}"), "%0")

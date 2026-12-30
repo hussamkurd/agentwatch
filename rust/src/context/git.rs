@@ -548,6 +548,7 @@ pub fn changes(row: &Row) -> Result<Changes> {
         head: format!("{name} {oid}"),
     };
     let mut files = HashMap::new();
+    let mut untracked_files = Vec::new();
     let mut budget = 8_000_000;
     let scan_deadline = Instant::now() + Duration::from_secs(1);
     for line in lines {
@@ -578,9 +579,15 @@ pub fn changes(row: &Row) -> Result<Changes> {
             };
             f.removed = f.added.map(|_| 0);
         }
-        files.insert(path.into(), f);
+        // A staged deletion and its untracked replacement can share a path.
+        if status == "??" {
+            f.scope = "Untracked".into();
+            untracked_files.push(f);
+        } else {
+            files.insert(path.into(), f);
+        }
     }
-    if files.values().any(|f| f.status != "??") {
+    if !files.is_empty() {
         repo.stats(&["--cached"], &mut files, &template)?;
         repo.stats(&[], &mut files, &template)?;
     }
@@ -601,9 +608,9 @@ pub fn changes(row: &Row) -> Result<Changes> {
         session_root = Path::new(root);
     }
     let mut result = vec![];
-    let mut append = |files: HashMap<String, Change>| {
+    let mut append = |files: Vec<Change>| {
         let start = result.len();
-        for mut f in files.into_values() {
+        for mut f in files {
             f.touched = touched.contains(&Path::new(root).join(&f.path))
                 || touched.contains(&session_root.join(&f.path));
             result.push(f);
@@ -613,14 +620,14 @@ pub fn changes(row: &Row) -> Result<Changes> {
             count(b).cmp(&count(a)).then_with(|| a.path.cmp(&b.path))
         });
     };
-    append(files);
+    append(files.into_values().chain(untracked_files).collect());
     if let Some(span) = revision {
         template.scope = "Committed · origin...HEAD".into();
         template.status = "C".into();
         template.revision = span.clone();
         let mut committed = HashMap::new();
         if repo.stats(&[&span], &mut committed, &template).is_ok() {
-            append(committed)
+            append(committed.into_values().collect())
         } else {
             origin.push_str(" · diff unavailable")
         }

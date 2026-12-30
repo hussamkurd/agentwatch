@@ -142,9 +142,21 @@ fn session_command(args: Vec<&str>, cwd: &str, argv: &[String]) -> Result<String
 // Only tagged companions may be removed when an agent moves between windows.
 fn close_sidebar(owner: &str) -> Result<()> {
     if private_tmux() {
-        let filter = format!("#{{==:#{{@aw_changes_owner}},{owner}}}");
-        for pane in tm(&["list-panes", "-t", owner, "-f", &filter, "-F", "#{pane_id}"])?.lines() {
-            let _ = tm(&["kill-pane", "-t", pane]);
+        let helpers = tm(&[
+            "list-panes",
+            "-s",
+            "-t",
+            owner,
+            "-F",
+            "#{pane_id} #{@aw_changes_owner} #{@aw_full_owner} #{@aw_diff_owner}",
+        ])?;
+        for line in helpers.lines() {
+            let mut fields = line.split_whitespace();
+            if let Some(pane) = fields.next()
+                && fields.any(|id| id == owner)
+            {
+                let _ = tm(&["kill-pane", "-t", pane]);
+            }
         }
     }
     Ok(())
@@ -365,6 +377,10 @@ impl Panes {
         let mut current = HashMap::new();
         for ((id, _), pane) in &self.opened {
             let (Some(width), Some(row)) = (self.visible.get(pane), lookup.get(id)) else {
+                // A standalone diff temporarily makes its owning window inactive.
+                if let Some(previous) = self.sources.get(pane) {
+                    sources.insert(pane.clone(), previous.clone());
+                }
                 continue;
             };
             if !row.mini && !JOB.is_match(&row.sid) {

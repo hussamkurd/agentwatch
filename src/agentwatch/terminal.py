@@ -222,10 +222,13 @@ def _literal_args(*args):
 
 def _close_sidebar(owner):
     if private_tmux():
-        match = "#{==:#{@aw_changes_owner}," + owner + "}"
-        for pane in tm("list-panes", "-t", owner, "-f", match, "-F", "#{pane_id}").splitlines():
-            with suppress(ValueError):
-                tm("kill-pane", "-t", pane)
+        panes = tm("list-panes", "-s", "-t", owner, "-F",
+                   "#{pane_id} #{@aw_changes_owner} #{@aw_full_owner} #{@aw_diff_owner}")
+        for line in panes.splitlines():
+            pane, *owners = line.split()
+            if owner in owners:
+                with suppress(ValueError):
+                    tm("kill-pane", "-t", pane)
 
 
 def _sync_sidebar(owner, row, previous):
@@ -352,6 +355,8 @@ class Panes:
         height = 1
         for key, pane in self.opened.items():
             if pane not in self.visible or key[:2] not in by_id:
+                if pane in self.sources:
+                    sources[pane] = self.sources[pane]
                 continue
             row = by_id[key[:2]]
             if not row.mini and not JOB_ID.fullmatch(row.sid):
