@@ -1,6 +1,7 @@
-mod providers;
 mod model;
+mod providers;
 mod state;
+mod terminal;
 
 mod snapshot;
 use std::{
@@ -90,14 +91,22 @@ impl Args {
 
 fn run(a: Args) -> anyhow::Result<()> {
     if a.once || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        let (rows,errors)=providers::scan(a.hours);
-        snapshot::snapshot(a.hours,rows,errors)?;
+        let (rows, errors) = providers::scan(a.hours);
+        snapshot::snapshot(a.hours, rows, errors)?;
     } else {
         anyhow::bail!("Interactive dashboard unavailable");
     }
     Ok(())
 }
 fn main() {
+    match terminal::callback(&env::args().skip(1).collect::<Vec<_>>()) {
+        Ok(true) => return,
+        Ok(false) => {}
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+    }
     let a = match Args::parse(env::args().skip(1)) {
         Ok(Some(a)) => a,
         Ok(None) => {
