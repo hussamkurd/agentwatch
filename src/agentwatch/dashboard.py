@@ -7,7 +7,7 @@ import subprocess
 import time
 
 from .alerts import Alerts
-from .dialogs import actions, choose_display, edit, help_screen, panel
+from .dialogs import actions, choose_display, confirm_remote, edit, help_screen, panel
 from .gitinfo import GitInfo
 from .insights import inspect_row, usage_lines
 from .model import GROUPS
@@ -350,7 +350,9 @@ class Dashboard:
                     self.notice = FOCUS_WARNING
             self.following = row.identity
             self.refresh_at = 0
-        elif key == ord("R"):
+        elif key in (ord("r"), ord("R")):
+            if not confirm_remote(win, row):
+                return
             self.panes.remote(row)
         elif key == ord("d") and row.status == "Review":
             self.reviewed.add(row.revision)
@@ -456,7 +458,7 @@ class Dashboard:
                 self.activate(ord("O"), source, win)
         elif key in NEW_KEYS or key == ord("D"):
             self.create(win, key, row)
-        elif key == ord("r"):
+        elif key == ord("f"):
             self.refresh_at = 0
         elif key == ord("b"):
             self.panes.hide_side()

@@ -57,7 +57,7 @@ Press **m** to see the current Enter action and layout options. After **o** or *
 | `/` then type then `Enter` | Search titles, local names, projects and tickets. |
 | `/` then `Ctrl+U` then `Enter` | Clear a search. |
 | `Esc` | Cancel editing. In the list, clear the filter text or quit if no search is active. |
-| `r` | Refresh now. |
+| `f` | Refresh now. |
 
 ## 4. Filters and attention
 
@@ -116,7 +116,7 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 | Instructions | Enter `.` alone on a line to finish. |
 | Job mode | `1` or `Enter` sends a read-only prompt. `2` copies the project read-only. `3` allows edits on a copy and returns a patch. `q` cancels. |
 | Destination and approval | A blank destination cancels when prompted. Review the project for secrets before copying. Only `y` confirms sending. |
-| `Shift+R` | Open remote control for a local Claude or Codex session. In the Codex prompt, `Enter` resumes, `y` enables remote control and `q` cancels. |
+| `r` or `Shift+R` | Review the selected local Claude or Codex task. Press `y` to continue or `n` or `Esc` to cancel. Cancel is selected by default. Codex remote control applies to the whole host. In the Codex prompt, `Enter` resumes, `y` enables remote control and `q` cancels. |
 
 ## 9. Mouse and command line
 

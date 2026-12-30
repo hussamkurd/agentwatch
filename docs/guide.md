@@ -119,7 +119,8 @@ Alerts are off by default. When enabled, AgentWatch sends generic macOS notifica
 | `o` | Use a separate Terminal window for the selected and subsequent sessions |
 | `W` | Switch between one window and a reusable second window |
 | `O` | Choose a display for the selected and subsequent sessions |
-| `R` | Start the remote control flow for local Claude or Codex |
+| `r` or `R` | Confirm remote control for local Claude or Codex |
+| `f` | Refresh the list now |
 
 **A fresh launch starts in one window.** If you quit the dashboard while its shared agent window is open, relaunching on the private server reconnects to that window. Independent windows stay separate. Press **Shift+W** in the list to enable two windows, choosing a display if prompted. On a single screen you can use both windows on the same desktop. Press **Enter** to open a session or **n** to start one. Subsequent choices reuse the second window. Press **Enter** on a row to bring its Terminal tab forward for typing, even when that conversation is already open. Moving the highlight or refreshing the list leaves keyboard focus alone. If macOS cannot confirm focus, click the agent window before typing. While it is attached, Auto waits to avoid replacing a conversation while you type. You can still switch manually.
 
@@ -185,7 +186,7 @@ The example records 68,770 tokens across three providers. A dash on a session me
 
 ### Control a local session
 
-Select a local Claude or Codex session and press **R**. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
+Select a local Claude or Codex session and press **r** or **Shift+R**, or choose **Remote control** from **m**. Check the task and provider. Press **y** to continue or **n** or **Esc** to cancel. **Enter** selects the highlighted option, which starts on **Cancel**. Gemini, Antigravity and Mac mini jobs do not support this action. Follow the provider's pairing or sign-in instructions for your phone or browser. Keep pairing codes private. Remote Control runs on this Mac. Codex requires a separate host-wide decision and optional pairing. Closing the pane leaves an enabled daemon running. Use `codex remote-control stop` to stop it. A Claude session resumes with Remote Control enabled.
 
 ### Hand work to another machine
 
@@ -218,12 +219,12 @@ AgentWatch checks `~/.codex`, `~/.claude` and `~/.gemini`. Set `CODEX_HOME` or `
 
 | Symptom | What to check |
 | --- | --- |
-| Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **r**. Check the CLI account, log directory and `--hours` setting. |
+| Missing session | Press **a**, clear search, check **H** for hidden rows and refresh with **f**. Check the CLI account, log directory and `--hours` setting. |
 | Side pane stays open | Release Control and B before typing lowercase **h**. Click the open session’s row or empty sidebar space, or press **b** with focus in the list. Inside custom tmux, use your own pane navigation. |
 | **N** or **D** types a letter | The agent has focus. Use **Ctrl+B** then **Shift+N** or **Shift+D** on the private server. |
 | No standalone window | Check macOS Automation permission for the calling app to control Terminal. Verify that the executable still exists at the launch path. |
 | Delegation cannot start | Select a source with a task and valid project directory. Verify the external helper and SSH destination. Use the saved thread if the live pane lacks an ID. |
-| A job appears stuck | Check the actual console for an unfinished tool or missing completion event. Refresh with **r**. Archiving only changes visibility. |
+| A job appears stuck | Check the actual console for an unfinished tool or missing completion event. Refresh with **f**. Archiving only changes visibility. |
 | A second dashboard cannot attach | Return to the first dashboard and quit with **q**. Relaunch from a regular shell. |
 | Git or preview is empty | Confirm the directory is a Git checkout and the local session log has a recent answer. Some provider events lack this information. |
 

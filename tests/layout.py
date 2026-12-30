@@ -46,7 +46,7 @@ with dashboard():
         assert len((root / "launches").read_text().splitlines()) == 2
         target = (root / "tty").read_text()
         assert (root / "focus").read_text().splitlines() == [target] * 2
-        press("Down", "r")
+        press("Down", "f")
         assert (root / "focus").read_text().splitlines() == [target] * 2
         press("Enter")
         press("Enter")

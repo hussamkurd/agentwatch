@@ -98,11 +98,11 @@ with dashboard():
     missing = root / "sessions/missing.json"
     append(missing, pid=os.getpid(), sessionId=str(uuid.uuid4()), kind="interactive",
            status="waiting", cwd=str(root / "gone"), name="missing")
-    press("r", "T")
+    press("f", "T")
     assert "Auto off" in wait_for(screen, "Folder unavailable")
     missing.unlink()
     session.write_text(session.read_text().replace("busy", "waiting"))
-    press("r")
+    press("f")
 
     for name in ("codex", "claude"):
         stub(
@@ -110,8 +110,16 @@ with dashboard():
             """echo "$*" >> "$HOME/remote"
 if [ "$1" != "remote-control" ]; then read answer; fi""",
         )
-    press("l", "R")
-    press("c", "R")
+    assert "Open remote control? · Claude" in press("l", "r")
+    press("Enter")
+    assert "Open remote control?" in press("m", "r")
+    press("Escape")
+    assert "host-wide" in press("c", "R")
+    press("n")
+    assert not (root / "remote").exists()
+    press("l", "r", "y")
+    wait_for((root / "remote").read_text, f"--resume {interactive} --remote-control")
+    press("c", "R", "y")
     wait_for(lambda: tmux("capture-pane", "-p"), "Enable host remote control?")
     tmux("send-keys", "y", "Enter", "y", "Enter", "Enter")
     remote = wait_for((root / "remote").read_text, f"resume {codex}")

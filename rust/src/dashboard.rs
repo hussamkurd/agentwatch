@@ -366,7 +366,28 @@ impl Dashboard {
                 self.following = Some(r.id());
                 self.next = Instant::now();
             }
-            K::Char('R') => self.panes.remote(r)?,
+            K::Char('r' | 'R') => {
+                let action = match (r.mini, r.app.as_str()) {
+                    (false, "Claude") => "Resume this session with remote control",
+                    (false, "Codex") => "Continue to host-wide remote control setup",
+                    _ => {
+                        self.notice = "Remote control only supports local Claude and Codex".into();
+                        return Ok(());
+                    }
+                };
+                if ui::choose(
+                    t,
+                    &format!("Open remote control? · {}", r.app),
+                    &task(r),
+                    &["Cancel".into(), action.into()],
+                    &['n', 'y'],
+                    0,
+                )? != Some(1)
+                {
+                    return Ok(());
+                }
+                self.panes.remote(r)?;
+            }
             K::Char('d') if r.status == "Review" => {
                 self.filter.reviewed.insert(r.id(), r.stamp);
                 self.selection = None;
@@ -488,7 +509,7 @@ impl Dashboard {
             },
         ]
         .map(String::from);
-        let keys = ['\n', 'o', 'O', 'W', ' ', 'D', 'R', 'v', 'J', 'e', 'p', 'x'];
+        let keys = ['\n', 'o', 'O', 'W', ' ', 'D', 'r', 'v', 'J', 'e', 'p', 'x'];
         Ok(ui::choose(
             t,
             &format!("ACTIONS · {}", r.app),
@@ -623,7 +644,7 @@ impl Dashboard {
                 }
             }
             K::Char(c @ ('n' | 'N' | 'D' | 'M')) => self.create(t, c, row)?,
-            K::Char('r') => self.next = Instant::now(),
+            K::Char('f') => self.next = Instant::now(),
             K::Char('b') => {
                 self.panes.hide_side(None)?;
             }

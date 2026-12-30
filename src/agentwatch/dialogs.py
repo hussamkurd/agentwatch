@@ -76,7 +76,7 @@ def actions(win, row, pinned, hidden, two_windows=False):
         ("W", "Return to side pane" if two_windows else "Use two windows", ord("W")),
         ("Space", "Preview last response", 32),
         ("D", "Delegate this task", ord("D")),
-        ("R", "Remote control", ord("R")),
+        ("r", "Remote control", ord("r")),
         ("v", "View Git changes", ord("v")),
         ("J", "Open Jira ticket", ord("J")),
         ("e", "Rename locally", ord("e")),
@@ -84,6 +84,20 @@ def actions(win, row, pinned, hidden, two_windows=False):
         ("x", "Restore" if hidden else "Archive with subagents", ord("x")),
     ]
     return _choose(win, row, "ACTIONS · " + row.app, options)
+
+
+def confirm_remote(win, row):
+    if row.mini or row.app not in ("Claude", "Codex"):
+        raise ValueError("Remote control only supports local Claude and Codex")
+    action = (
+        "Resume this session with remote control"
+        if row.app == "Claude"
+        else "Continue to host-wide remote control setup"
+    )
+    return _choose(
+        win, row, "Open remote control? · " + row.app,
+        [("n", "Cancel", False), ("y", action, True)],
+    )
 
 
 def choose_display(win, row, displays, previous):
@@ -179,8 +193,8 @@ def help_screen(win):
             "4 · Start and resume",
             "W use two windows or return and focus the side pane",
             "O choose display for all agents · click or Enter to switch",
-            "Enter open · o window · n new agent · N new window · R remote",
-            "D delegate this task · M new job · r refresh · b close side",
+            "Enter open · o window · n new agent · N new window · r/R remote (confirm)",
+            "D delegate this task · M new job · f refresh · b close side",
             "",
             "5 · Agent console",
             "Drag to copy · Click a web link to open it · Cmd+V to paste",

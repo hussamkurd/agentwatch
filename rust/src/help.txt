@@ -15,8 +15,8 @@ A toggle desktop notifications · ! jump to latest alert
 4 · Start and resume
 W use two windows or return and focus the side pane
 O choose display for all agents · click or Enter to switch
-Enter open · o window · n new agent · N new window · R remote
-D delegate this task · M new job · r refresh · b close side
+Enter open · o window · n new agent · N new window · r/R remote (confirm)
+D delegate this task · M new job · f refresh · b close side
 
 5 · Agent console
 Drag to copy · Click a web link to open it · Cmd+V to paste

@@ -182,7 +182,7 @@ echo "placed $(cat "$HOME/tty")"''')
                 wait_for(read, b"2 windows")
                 current = home()
                 assert (root / "focus").read_text().splitlines() == [(root / "tty").read_text()]
-                private("send-keys", "-t", current, "r", "l", "Enter")
+                private("send-keys", "-t", current, "f", "l", "Enter")
                 wait_for(lambda: str(viewer() != live and bool(viewer())), "True")
                 private("send-keys", "-t", current, "g", "Enter")
                 wait_for(viewer, live)

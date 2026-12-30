@@ -16,6 +16,7 @@ Monitor **Claude Code, Codex, Gemini CLI and Google Antigravity CLI** from one m
 | **Understand the changes** | Read the branch and summary beneath the agent. Press **v** for Git changes and recorded test results. |
 | **Organize related work** | Search with **/**, group with **Shift+G**, pin with **p**. **x** archives an agent and its loaded subagents. **u** undoes that batch. |
 | **Copy output and open links** | Drag to copy in the agent console. Click an HTTP or HTTPS link to open it in your browser. |
+| **Review remote access** | Press **r** on a local Claude or Codex session. Check the task, then press **y** to continue or **Esc** to cancel. Codex asks separately for host-wide access. |
 | **Hand off work** | With a configured SSH helper, **Shift+D** delegates the selected task and **Shift+M** starts a separate job. [Review what gets sent](docs/guide.md#delegate-to-opencode). |
 
 ## Performance

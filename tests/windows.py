@@ -62,7 +62,7 @@ with dashboard():
         os.waitpid(pid, 0)
     wait_for(attached, "0")
     append(chat, id="456", type="gemini", tokens=dict(total=12345))
-    assert "12.3K" in press("r")
+    assert "12.3K" in press("f")
     press("o")
     assert attach() == command
     assert "One window" in press("W")
@@ -164,7 +164,7 @@ fi''')
     assert (
         root / "prompt"
     ).read_text() == "Selected task: project $ with spaces - TestGemini\n\nExample task"
-    assert "Mini ·" in press("a", "r")
+    assert "Mini ·" in press("a", "f")
     press("g", "Tab", "Tab", "Enter")
     wait_for(lambda: tmux("capture-pane", "-p"), job)
     assert skill.read_text().splitlines() == calls + [f"wait {job}"]
@@ -182,7 +182,7 @@ fi''')
         record.with_name(f"20261224-123456-claude-{i}.json").write_text(
             json.dumps(dict(data, cwd=str(project), title=project.name))
         )
-    press("a", "r")
+    press("a", "f")
     press("X")
     hidden = press("H")
     assert "hidproj-1" in hidden and "hidproj-2" in hidden, hidden

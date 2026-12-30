@@ -29,6 +29,8 @@ with dashboard():
     assert "Gemini (0)" in press("g")
     result = press("i")
     assert "Antigravity (1)" in result and "Latest" in result, result
+    assert "only supports local Claude and Codex" in press("r")
+    assert not log.exists()
     press("Enter")
     assert wait_for(lambda: log.read_text() if log.exists() else "", sid).strip() == f"{project} --conversation {sid}"
     assert "[Antigravity]" in press("b", "n", "Left")
