@@ -23,6 +23,8 @@ AgentWatch currently targets **macOS**. The computer running AgentWatch determin
 | Confirm selection | `Return` | `Enter` | `Enter` |
 | Change layout | `⇧ W` | `Shift+W` | `Shift+W` |
 | Choose the agent display | `⇧ O` | `Shift+O` | `Shift+O` |
+| Toggle Changes | `⌃ B` then `v` | `Ctrl+B` then `v` | `Ctrl+B` then `v` |
+| Focus Changes | `⌃ B` then `→` | `Ctrl+B` then `→` | `Ctrl+B` then `→` |
 | Return from the side pane | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
 | Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
 | Move one page | `Page Up` / `Page Down` or `Fn+↑` / `Fn+↓` | `Page Up` / `Page Down` | `Page Up` / `Page Down` |
@@ -91,6 +93,11 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 
 | Sequence | Action |
 | --- | --- |
+| `Ctrl+B` then `v` | Toggle [Changes](guide.md#review-changed-files) in a local Git session. In a narrow window, open the list full size. |
+| `Ctrl+B` then `→` or `←` | Focus the sidebar on the right or return to the agent on the left. |
+| Click a file or press `↑` / `↓` then `Enter` | Open the file’s patch in a separate tmux window. |
+| `↑` / `↓`, page keys, `←` / `→` | Scroll the patch vertically or horizontally. |
+| `q` or `Esc` in Changes | Close the patch or list. From a full-size list, close both in turn. |
 | `Ctrl+B` then `h` or `Shift+H` | Hide the side pane and expand the dashboard. |
 | `Ctrl+B` then `Shift+O` | Move the active side conversation to the chosen display and focus it. |
 | `Ctrl+B` then `Shift+N` | Open the new-agent picker in Terminal. |

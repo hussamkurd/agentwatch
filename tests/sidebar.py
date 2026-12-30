@@ -1,7 +1,10 @@
 """Exercise the real viewer and standalone diff through a private test server."""
+import os
 import subprocess
+import uuid
+from functools import partial
 
-from support import app, root, screen, tmux, wait_for
+from support import app, append, root, screen, stub, tmux, wait_for
 
 
 def git(*args):
@@ -52,3 +55,53 @@ try:
     wait_for(lambda: tmux("display-message", "-p", "#{pane_id}"), "%0")
 finally:
     tmux("kill-server")
+
+# The outer terminal sends real mouse coordinates through the private server's bindings.
+outer = partial(tmux, server="terminal")
+private = partial(tmux, server="agentwatch-live")
+stub("claude", 'echo "$2"\nread -r answer')
+sessions = {}
+(root / "projects/demo").mkdir(parents=True)
+for title, path in (("Receipts", small), ("Invoices", big)):
+    sid = sessions[title] = str(uuid.uuid4())
+    append(root / f"sessions/{title}.json", pid=os.getpid(), sessionId=sid, kind="interactive",
+           status="waiting", cwd=str(repo), name=title)
+    log = root / "projects/demo" / (sid + ".jsonl")
+    edit = dict(type="tool_use", id="edit", name="Edit", input=dict(file_path=str(path)))
+    result = dict(type="tool_result", tool_use_id="edit", is_error=False)
+    append(log, type="assistant", message=dict(content=[edit]))
+    append(log, type="user", message=dict(content=[result]))
+
+
+def open_session(title, expected):
+    private("send-keys", "-t", "%0", "/", "C-u", title, "Enter", "Enter")
+    wait_for(lambda: private("capture-pane", "-p"), sessions[title])
+    agent = private("display-message", "-p", "#{pane_id}")
+    layout = wait_for(lambda: private("list-panes", "-F", "#{pane_id} #{pane_left} #{@aw_changes_owner}"),
+                      " " + agent)
+    sidebar, left, _ = next(line.split() for line in layout.splitlines() if line.endswith(" " + agent))
+    listing = wait_for(lambda: private("capture-pane", "-p", "-t", sidebar), big.name)
+    rows = listing.splitlines()
+    marked = [i for i, line in enumerate(rows, 1) if "★" in line and expected.name in line]
+    assert len(marked) == 1 and sum("★" in line and "+" in line for line in rows) == 1, listing
+    return agent, int(left) + 6, marked[0]
+
+
+outer("new-session", "-d", "-x", "190", "-y", "36", "env", "-u", "TMUX", "-u", "TMUX_PANE",
+      "TERM=xterm-256color", app)
+try:
+    wait_for(lambda: outer("capture-pane", "-p"), "Receipts")
+    first, x, y = open_session("Receipts", small)
+    outer("send-keys", "-l", "draft")
+    outer("send-keys", "-l", f"\033[<0;{x};{y}M\033[<0;{x};{y}m")
+    patch = wait_for(lambda: private("capture-pane", "-p"), "+updated")
+    assert "-old" in patch and "+large" not in patch, patch
+    outer("send-keys", "q")
+    wait_for(lambda: private("display-message", "-p", "#{pane_id}"), first)
+    assert "draft" in private("capture-pane", "-p")
+    outer("send-keys", "C-b", "h")
+    wait_for(lambda: private("display-message", "-p", "#{pane_id}"), "%0")
+    second, _, _ = open_session("Invoices", big)
+    assert first != second
+finally:
+    private("kill-server")

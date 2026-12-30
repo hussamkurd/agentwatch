@@ -57,6 +57,23 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a rea
 
 **Session** lists up to three recent branches found in provider metadata or recorded Codex branch switches. **Checkout** covers shared files, including untracked names. Its line totals compare tracked text with HEAD. For each locally available session branch, **v** also compares committed changes from its common ancestor with the cached origin default branch, falling back to local main or master. It lists up to 20 committed paths per branch. A clean checkout can still have branch commits. Other people or agents may have changed the same files. AgentWatch never fetches a branch or attributes shared edits to one author.
 
+### Review changed files
+
+Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Delegated jobs and projects outside Git have no sidebar.
+
+**Click a file** to open a read-only diff in its own tmux window. For keyboard control, press **Ctrl+B** then **→** to focus the sidebar. Use **↑** or **↓** and **Enter**. Scroll the patch with the arrows or page keys. Use **←** and **→** for long lines. **q** or **Esc** closes the patch. From the full-width list, press **q** again to return to the conversation.
+
+| Indicator | How to read it |
+| --- | --- |
+| **CHANGES** | The branch currently checked out. A different branch recorded in the conversation appears under **Session**. |
+| **Origin (cached)** | Compares commits with the last locally recorded `origin/<branch>`. Ahead means local commits, behind means origin has additional commits, and diverged means both have commits. A match can still have uncommitted edits. A missing reference leaves push status unknown. AgentWatch never fetches or pushes. |
+| **W** | Working changes. Counts add the staged and unstaged edits, even when an edit reverses an earlier one. Open the diff to see each step. |
+| **C** | Locally committed changes since the common ancestor with the cached origin branch. A file can appear in both groups. |
+| **★** | The last 2 MB of the session log contain a successful Claude edit or Codex patch for this file. Other agents may have changed the same file. An unmarked file has no confirmed edit in the available records. |
+| **+ / −** | Each group lists the largest changes first by total lines added and removed. Green means fewer than 10 lines, yellow means 10–99 and red means at least 100. A question mark means the count is unavailable. |
+
+Patches describe the shared checkout or the indicated commit range. A preview may be unavailable for a binary file, a link, an oversized file or a selection that changed before it opened.
+
 ### Need Attention
 
 Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.

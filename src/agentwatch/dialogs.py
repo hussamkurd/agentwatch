@@ -207,6 +207,7 @@ def help_screen(win):
             "D delegate this task · M new job · f refresh · b close side",
             "",
             "5 · Agent console",
+            "Ctrl+B then v Changes · Ctrl+B then → focus · click or Enter diff · q close",
             "Drag to copy · Click a web link to open it · Cmd+V to paste",
             "Ctrl+B then Shift+O display · h list · q shell · Shift+N new window · Shift+D delegate",
             "Window placement, desktop alerts and link opening require macOS.",

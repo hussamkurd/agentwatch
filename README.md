@@ -13,6 +13,7 @@ Monitor **Claude Code, Codex, OpenCode and Google Antigravity CLI** from one mac
 | **Find what needs you** | Press **t** for Need Attention. Press **T** there to opt into automatic switching. Press **Space** to preview a reply. |
 | **Resume without losing your draft** | Press **Enter** to focus the selected agent. AgentWatch reconnects to its live pane when available. |
 | **Keep the list on one display** | Press **Shift+O** to choose the agent display. **Enter** switches the shared window. **Shift+W** returns the active pane to the list. |
+| **Review a file while the agent works** | [Changes](docs/guide.md#review-changed-files) opens on the right in wide Git sessions. Click a file for its diff. **Ctrl+B** then **v** toggles the list. |
 | **Understand the changes** | Read the branch and summary beneath the agent. Press **v** for Git changes and recorded test results. |
 | **Organize related work** | Search with **/**, group with **Shift+G**, pin with **p**. **x** archives an agent and its loaded subagents. **u** undoes that batch. |
 | **Copy output and open links** | Drag to copy in the agent console. Click an HTTP or HTTPS link to open it in your browser. |
