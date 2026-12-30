@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-source = Path(__file__).resolve().parents[1] / "dist/agentwatch"
+source = Path(os.environ.get("AW_TEST_BINARY", Path(__file__).resolve().parents[1] / "dist/agentwatch")).resolve()
 reference = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None
 
 

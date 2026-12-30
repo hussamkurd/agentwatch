@@ -1,5 +1,6 @@
 """Run each suite outside the checkout with its own home and tmux server."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -10,11 +11,16 @@ from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
 ARCHIVE = TESTS.parent / "dist/agentwatch"
+NATIVE = os.getenv("AW_TEST_NATIVE")
 
 
 def install(root):
     binary = root / "App directory/agentwatch"
     binary.parent.mkdir()
+    if NATIVE:
+        shutil.copy2(NATIVE, binary)
+        (root / "aw").symlink_to(binary)
+        return
     with ARCHIVE.open("rb") as source, binary.open("wb") as target:
         target.write(source.readline())
         with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, "w") as copy:
@@ -43,7 +49,7 @@ def run(suite):
             stub = root / name
             stub.write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/unexpected"\nexit 1\n')
             stub.chmod(0o755)
-        if suite == "background":
+        if suite == "background" and not NATIVE:
             shutil.copy2(ARCHIVE, root / "aw")
         else:
             install(root)
@@ -62,6 +68,14 @@ def run(suite):
         env.update(
             PATH=f"{root}:/usr/bin:/bin", TERM="xterm-256color", LANG="en_US.UTF-8", SHELL="/bin/sh"
         )
+        if NATIVE:
+            # Release builds use real macOS tools even when PATH points at our stubs.
+            probe = subprocess.run(
+                [root / "aw", "--test-scan"], cwd=root, env=env, capture_output=True, timeout=10
+            )
+            if probe.returncode or json.loads(probe.stdout)[0] != []:
+                raise RuntimeError("AW_TEST_NATIVE requires a build with --features test-tools")
+            env["AW_TEST_NATIVE"] = "1"
         subprocess.run(
             [sys.executable, "-B", "-E", "-s", TESTS / f"{suite}.py"], cwd=root, env=env, check=True
         )

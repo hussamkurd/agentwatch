@@ -2,7 +2,7 @@
 
 A macOS terminal dashboard for **Claude Code, Codex, Gemini CLI and Google Antigravity CLI**. See which session needs an answer, preview finished work and return to a running agent without hunting through Terminal windows.
 
-[Install](#quick-start) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Keyboard by platform](docs/shortcuts.md#1-platform-and-keyboard) · [400-session test](#how-it-handles-a-busy-day)
+[Install](#quick-start) · [Native Rust build](docs/rust.md) · [User guide](docs/guide.md) · [Shortcut index](docs/shortcuts.md#index) · [Keyboard by platform](docs/shortcuts.md#1-platform-and-keyboard) · [400-session test](#how-it-handles-a-busy-day)
 
 ![AgentWatch separates a refund decision from active background work and two replies ready for review](docs/screenshots/dashboard.png)
 

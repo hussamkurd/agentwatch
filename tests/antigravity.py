@@ -30,7 +30,7 @@ with dashboard():
     result = press("i")
     assert "Antigravity (1)" in result and "Latest" in result, result
     press("Enter")
-    assert wait_for(log.read_text, sid).strip() == f"{project} --conversation {sid}"
+    assert wait_for(lambda: log.read_text() if log.exists() else "", sid).strip() == f"{project} --conversation {sid}"
     assert "[Antigravity]" in press("b", "n", "Left")
     press("Enter")
     assert log.read_text().splitlines()[-1].strip() == str(project)

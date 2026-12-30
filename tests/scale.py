@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-APP = Path(__file__).resolve().parents[1] / "dist/agentwatch"
+APP = Path(os.environ.get("AW_TEST_BINARY", Path(__file__).resolve().parents[1] / "dist/agentwatch")).resolve()
 LIVE = 32
 
 

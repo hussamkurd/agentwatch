@@ -5,7 +5,6 @@ import select
 import shlex
 import struct
 import subprocess
-import sys
 import termios
 import time
 import uuid
@@ -39,7 +38,7 @@ os.environ["AGENTWATCH_JIRA_URL"] = "https://jira.example.org/"
 pid, fd = pty.fork()
 if not pid:
     fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 28, 130, 0, 0))
-    os.execl(sys.executable, sys.executable, str(app), "--hours", "37")
+    os.execl(app, str(app), "--hours", "37")
 
 private = partial(tmux, server="agentwatch-live")
 
@@ -62,7 +61,13 @@ def active():
 
 try:
     send(b"")
-    wait_for(lambda: private("capture-pane", "-p"), "37h")
+    def initial_screen():
+        try:
+            return private("capture-pane", "-p")
+        except subprocess.CalledProcessError:
+            return ""
+
+    wait_for(initial_screen, "37h")
     click(6, 3)
     log = root / "log"
     wait_for(lambda: log.read_text() if log.exists() else "", "DEMO-1234")
