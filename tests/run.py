@@ -89,6 +89,7 @@ if __name__ == "__main__":
         "background",
         "antigravity",
         "dashboard",
+        "sidebar",
         "mouse",
         "windows",
         "layout",

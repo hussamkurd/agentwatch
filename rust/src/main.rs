@@ -129,6 +129,16 @@ fn main() {
         println!("agentwatch {} (Rust)", env!("CARGO_PKG_VERSION"));
         return;
     }
+    if matches!(
+        env::args().nth(1).as_deref(),
+        Some("--changes" | "--changes-diff")
+    ) {
+        if let Err(e) = ui::changes_view(&env::args().skip(1).collect::<Vec<_>>()) {
+            eprintln!("{}", model::clean(&e.to_string()));
+            std::process::exit(1)
+        }
+        return;
+    }
     #[cfg(feature = "test-tools")]
     if env::args().nth(1).as_deref() == Some("--test-scan") {
         let (rows, errors) = providers::scan(

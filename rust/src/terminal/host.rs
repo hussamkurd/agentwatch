@@ -60,7 +60,7 @@ fn capture(program: &str, args: &[&str], seconds: u64) -> Result<String> {
     Ok(text)
 }
 
-pub(super) fn tm(args: &[&str]) -> Result<String> {
+pub(crate) fn tm(args: &[&str]) -> Result<String> {
     capture("tmux", args, 5)
 }
 fn osa(args: &[&str], seconds: u64) -> Result<String> {

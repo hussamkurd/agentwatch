@@ -1,9 +1,19 @@
 """Keyboard overlays for the dashboard. No agent process is started here."""
 
 import curses
+import json
+import os
+import subprocess
+import sys
+import time
 import textwrap
 from contextlib import contextmanager, suppress
 
+from . import gitinfo
+from .model import Row
+from .paths import EXECUTABLE
+from .screen import configure
+from .terminal import tm
 from .view import clip, fit, task
 
 ENTER = ("\n", "\r", curses.KEY_ENTER)
@@ -202,3 +212,165 @@ def help_screen(win):
             "Window placement, desktop alerts and link opening require macOS.",
         ],
     )
+
+
+def _scroll(key, pos, page, size):
+    if key == curses.KEY_HOME:
+        return 0
+    if key == curses.KEY_END:
+        return max(0, size - 1)
+    distance = {
+        curses.KEY_UP: -1, "k": -1, curses.KEY_DOWN: 1, "j": 1,
+        curses.KEY_NPAGE: page, curses.KEY_PPAGE: -page,
+    }.get(key, 0)
+    return max(0, min(pos + distance, size - 1))
+
+
+def _path(path):
+    return "".join(c if c.isprintable() and c != "\\" else ascii(c)[1:-1] for c in path)
+
+
+def _color(index):
+    return curses.color_pair(index) if curses.has_colors() else 0
+
+
+def _wrapped(text, width, limit):
+    lines = []
+    while text and len(lines) < limit:
+        line = clip(text, width)
+        if not line:
+            break
+        lines.append(line)
+        text = text[len(line):]
+    return lines
+
+
+def _show_patch(win, owner, payload):
+    app, cwd, transcript, branch, encoded = json.loads(payload)
+    file = gitinfo.Change.decode(encoded)
+    tm("set-option", "-pt", os.environ["TMUX_PANE"], "@aw_diff_owner", owner)
+    row = Row(app, "", 0, cwd, "", "", "", transcript=transcript)
+    try:
+        patch = gitinfo.patch(row, file)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        patch = f"Diff unavailable · {exc}"
+    headers = [f"DIFF · {_path(file.path)}", f"{branch} · {file.scope}"]
+    lines = patch.replace("\t", "    ").split("\n")
+    width = max(map(len, headers + lines))
+    start = left = 0
+    while True:
+        page = max(1, win.getmaxyx()[0] - 3)
+        start = min(start, max(0, len(lines) - page))
+        win.erase()
+        for i, line in enumerate(headers + lines[start:start + page]):
+            if i < 2 or line.startswith("@@"):
+                attr = curses.A_BOLD | _color(1)
+            elif line.startswith("+"):
+                attr = _color(3)
+            elif line.startswith("-"):
+                attr = _color(5)
+            else:
+                attr = 0
+            _put(win, i, line[left:], attr)
+        _put(win, page + 2, f"↑↓ scroll · ←→ pan · q close   {min(start + page, len(lines))}/{len(lines)}", curses.A_BOLD)
+        key = _key(win)
+        if key in ("q", "\x1b"):
+            return
+        if key == curses.KEY_RIGHT:
+            left = min(left + 16, width - 1)
+        elif key == curses.KEY_LEFT:
+            left = max(0, left - 16)
+        else:
+            start = _scroll(key, start, page, len(lines))
+
+
+def _change_line(file):
+    if file.added is None or file.removed is None:
+        count, attr = "?", curses.A_DIM
+    else:
+        count = f"+{file.added} -{file.removed}"
+        total = file.added + file.removed
+        attr = _color(3) if total < 10 else _color(2) if total < 100 else _color(5) | curses.A_BOLD
+    status = "C" if file.scope.startswith("Committed") else "W " + file.status.replace(".", "")
+    mark = "★" if file.touched else " "
+    return f"{status:<3}{mark} {count} {_path(file.path)}", attr
+
+
+def changes_view(win, mode, owner, *args):
+    configure(win)
+    if curses.has_colors():
+        with suppress(curses.error):
+            curses.init_pair(5, curses.COLOR_RED, -1)
+    if mode == "--changes-diff":
+        return _show_patch(win, owner, *args)
+    app, cwd, transcript, recorded, *rest = args
+    full = rest == ["full"]
+    row = Row(app, "", 0, cwd, "", "", "", transcript=transcript)
+    window = tm("display-message", "-p", "-t", os.environ["TMUX_PANE"], "#{window_id}")
+    pos = start = refresh = 0
+    files = []
+    branch = origin = error = ""
+    while True:
+        if time.monotonic() >= refresh:
+            if not full and tm("display-message", "-p", "-t", owner, "#{window_id}") != window:
+                return
+            try:
+                report = gitinfo.changes(row)
+                selected = files[pos] if files else None
+                files, branch, origin = report.files, report.branch, report.origin
+                pos = next((i for i, f in enumerate(files) if selected and
+                            f.path == selected.path and f.scope == selected.scope), 0)
+                error = ""
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                files, branch, origin, pos = [], "", "", 0
+                error = f"Git unavailable · {exc}"
+            refresh = time.monotonic() + 3
+        win.erase()
+        h, w = win.getmaxyx()
+        w = max(1, w - 1)
+        top = 0
+        session_label = f"Session · {recorded}" if recorded and recorded != branch else ""
+        for label in (f"CHANGES · {branch}", origin, session_label):
+            for chunk in _wrapped(label, w, h - top - 4):
+                _put(win, top, chunk, curses.A_BOLD | _color(1) if top == 0 else 0)
+                top += 1
+        _put(win, top, "W checkout · C commits · ★ session edit", curses.A_DIM)
+        top += 1
+        detail = error or (_path(files[pos].path) if files else "")
+        chunks = _wrapped(detail, w, min(4, h - top - 2))
+        rows = len(chunks)
+        for i, chunk in enumerate(chunks):
+            _put(win, h - 1 - rows + i, chunk, _color(2))
+        page = max(1, h - top - 1 - rows)
+        start = max(min(start, pos), pos + 1 - page)
+        for i, file in enumerate(files[start:start + page], start):
+            line, attr = _change_line(file)
+            _put(win, top + i - start, line, attr | (curses.A_REVERSE if i == pos else 0))
+        if not files:
+            _put(win, top, "No files to display", curses.A_DIM)
+        _put(win, h - 1, f"{min(pos + 1, len(files))}/{len(files)} ↑↓ · Enter diff · q close", curses.A_BOLD | _color(1))
+        key = _key(win)
+        if key == curses.KEY_MOUSE:
+            try:
+                _, _, y, _, state = curses.getmouse()
+            except curses.error:
+                continue
+            index = start + y - top
+            if not (state & curses.BUTTON1_PRESSED and top <= y < top + page and index < len(files)):
+                continue
+            pos, key = index, "\n"
+        if key in ENTER and files:
+            payload = json.dumps([app, cwd, transcript, branch, files[pos].encode()])
+            try:
+                tm("select-pane", "-t", owner)
+                session = tm("display-message", "-p", "-t", owner, "#{session_id}:")
+                tm("new-window", "-t", session, "-n", "Diff", sys.executable, EXECUTABLE, "--changes-diff", owner, payload)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                error = f"Cannot open diff · {exc}"
+        elif key in ("q", "\x1b"):
+            if not full:
+                tm("set-option", "-pt", owner, "@aw_changes_off", "1")
+                tm("select-pane", "-t", owner)
+            return
+        else:
+            pos = _scroll(key, pos, page, len(files))

@@ -329,3 +329,307 @@ pub fn picker(
         }
     }
 }
+
+use crate::{context, terminal::tm};
+use std::time::Instant;
+
+// Keep user-supplied paths inside one JSON argument. tmux treats a trailing
+// semicolon on a bare argument as a command separator even without a shell.
+fn launch_diff(owner: &str, row: &Row, branch: &str, file: &context::Change) -> Result<()> {
+    let payload =
+        serde_json::to_string(&(&row.app, &row.cwd, &row.transcript, branch, file.encode()))?;
+    tm(&["select-pane", "-t", owner])?;
+    tm(&[
+        "new-window",
+        "-t",
+        &tm(&["display-message", "-p", "-t", owner, "#{session_id}:"])?,
+        "-n",
+        "Diff",
+        &env::current_exe()?.to_string_lossy(),
+        "--changes-diff",
+        owner,
+        &payload,
+    ])?;
+    Ok(())
+}
+
+fn scroll(key: K, pos: usize, page: usize, len: usize) -> usize {
+    match key {
+        K::Up | K::Char('k') => pos.saturating_sub(1),
+        K::Down | K::Char('j') => pos + 1,
+        K::PageUp => pos.saturating_sub(page),
+        K::PageDown => pos + page,
+        K::Home => 0,
+        K::End => len,
+        _ => pos,
+    }
+    .min(len.saturating_sub(1))
+}
+
+fn visible_path(path: &str) -> String {
+    path.chars()
+        .map(|c| {
+            if c.is_control() || c == '\\' {
+                c.escape_default().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
+fn wrapped(mut text: &str, width: usize, limit: usize) -> Vec<String> {
+    let mut lines = vec![];
+    while !text.is_empty() && lines.len() < limit {
+        let line = clip(text, width);
+        if line.is_empty() {
+            break;
+        }
+        text = &text[text
+            .char_indices()
+            .nth(line.chars().count())
+            .map_or(text.len(), |(i, _)| i)..];
+        lines.push(line);
+    }
+    lines
+}
+
+fn show_patch(owner: &str, payload: &str) -> Result<()> {
+    let (app, cwd, transcript, branch, encoded): (String, String, String, String, String) =
+        serde_json::from_str(payload)?;
+    let file = context::Change::decode(&encoded)?;
+    tm(&[
+        "set-option",
+        "-pt",
+        &env::var("TMUX_PANE")?,
+        "@aw_diff_owner",
+        owner,
+    ])?;
+    let row = Row {
+        app,
+        cwd,
+        transcript,
+        ..Row::default()
+    };
+    let patch = context::patch(&row, &file).unwrap_or_else(|e| format!("Diff unavailable · {e}"));
+    let mut lines = vec![
+        format!("DIFF · {}", visible_path(&file.path)),
+        format!("{branch} · {}", file.scope),
+    ];
+    lines.extend(patch.lines().map(|l| l.replace('\t', "    ")));
+    session(|t| {
+        let (mut start, mut left) = (0, 0usize);
+        loop {
+            let page = (t.size()?.height as usize).saturating_sub(3).max(1);
+            start = start.min(lines.len().saturating_sub(page + 2));
+            t.draw(|f| {
+                for (y, line) in lines[..2]
+                    .iter()
+                    .chain(lines[2..].iter().skip(start).take(page))
+                    .enumerate()
+                {
+                    let style = if y < 2 || line.starts_with("@@") {
+                        title()
+                    } else if line.starts_with('+') {
+                        Style::new().green()
+                    } else if line.starts_with('-') {
+                        Style::new().red()
+                    } else {
+                        Style::new()
+                    };
+                    put(f, y, line.chars().skip(left).collect::<String>(), style)
+                }
+                put(
+                    f,
+                    page + 2,
+                    format!(
+                        "↑↓ scroll · ←→ pan · q close   {}/{}",
+                        (start + page).min(lines.len() - 2),
+                        lines.len() - 2
+                    ),
+                    title(),
+                );
+            })?;
+            match read(true)?.0 {
+                K::Esc | K::Char('q') => return Ok(()),
+                K::Right => {
+                    left = (left + 16).min(
+                        lines
+                            .iter()
+                            .map(|s| s.chars().count())
+                            .max()
+                            .unwrap_or_default()
+                            .saturating_sub(1),
+                    )
+                }
+                K::Left => left = left.saturating_sub(16),
+                k => start = scroll(k, start, page, lines.len() - 2),
+            }
+        }
+    })
+}
+
+fn change_line(file: &context::Change, selected: bool) -> (String, Style) {
+    let (count, style) = match (file.added, file.removed) {
+        (Some(a), Some(d)) => (
+            format!("+{a} -{d}"),
+            match a.saturating_add(d) {
+                0..=9 => Style::new().green(),
+                10..=99 => Style::new().yellow(),
+                _ => Style::new().light_red().bold(),
+            },
+        ),
+        _ => ("?".to_owned(), Style::new().gray()),
+    };
+    let mark = if file.touched { "★" } else { " " };
+    let status = if file.scope.starts_with("Committed") {
+        "C".to_owned()
+    } else {
+        format!("W {}", file.status.replace('.', ""))
+    };
+    let text = format!("{status:<3}{mark} {count} {}", visible_path(&file.path));
+    (text, if selected { style.reversed() } else { style })
+}
+
+pub fn changes_view(args: &[String]) -> Result<()> {
+    let owner = args
+        .get(1)
+        .filter(|id| {
+            id.strip_prefix('%')
+                .is_some_and(|n| n.parse::<u32>().is_ok())
+        })
+        .ok_or_else(|| anyhow::anyhow!("Invalid owner"))?;
+    if let [mode, _, payload] = args
+        && mode == "--changes-diff"
+    {
+        return show_patch(owner, payload);
+    }
+    let [_, _, app, cwd, transcript, recorded, rest @ ..] = args else {
+        anyhow::bail!("Invalid changes arguments")
+    };
+    let full = rest == ["full"];
+    let row = Row {
+        app: app.clone(),
+        cwd: cwd.clone(),
+        transcript: transcript.clone(),
+        ..Row::default()
+    };
+    let pane = env::var("TMUX_PANE")?;
+    let window = tm(&["display-message", "-p", "-t", &pane, "#{window_id}"])?;
+    session(|t| {
+        let (mut pos, mut start) = (0, 0);
+        let mut next = Instant::now();
+        let mut files: Vec<context::Change> = vec![];
+        let (mut branch, mut origin, mut error) = (String::new(), String::new(), String::new());
+        loop {
+            if Instant::now() >= next {
+                if !full && tm(&["display-message", "-p", "-t", owner, "#{window_id}"])? != window {
+                    return Ok(());
+                }
+                match context::changes(&row) {
+                    Ok(report) => {
+                        let selected = files.get(pos);
+                        pos = selected
+                            .and_then(|old| {
+                                report
+                                    .files
+                                    .iter()
+                                    .position(|x| x.path == old.path && x.scope == old.scope)
+                            })
+                            .unwrap_or_default();
+                        files = report.files;
+                        branch = report.branch;
+                        origin = report.origin;
+                        error.clear();
+                    }
+                    Err(e) => {
+                        files.clear();
+                        branch.clear();
+                        origin.clear();
+                        error = format!("Git unavailable · {e}");
+                        pos = 0;
+                    }
+                }
+                next = Instant::now() + Duration::from_secs(3)
+            }
+            let (mut top, mut page) = (0, 0);
+            t.draw(|f| {
+                let h = f.area().height as usize;
+                let w = (f.area().width as usize).saturating_sub(1).max(1);
+                top = 0;
+                let session = if recorded.is_empty() || recorded == &branch {
+                    String::new()
+                } else {
+                    format!("Session · {recorded}")
+                };
+                for label in [format!("CHANGES · {branch}"), origin.clone(), session] {
+                    for chunk in wrapped(&label, w, h.saturating_sub(top + 4)) {
+                        put(f, top, chunk, if top == 0 { title() } else { Style::new() });
+                        top += 1;
+                    }
+                }
+                put(
+                    f,
+                    top,
+                    "W checkout · C commits · ★ session edit",
+                    Style::new().dim(),
+                );
+                top += 1;
+                let detail = if !error.is_empty() {
+                    error.clone()
+                } else {
+                    files
+                        .get(pos)
+                        .map(|x| visible_path(&x.path))
+                        .unwrap_or_default()
+                };
+                let chunks = wrapped(&detail, w, h.saturating_sub(top + 2).min(4));
+                let rows = chunks.len();
+                for (i, chunk) in chunks.into_iter().enumerate() {
+                    put(f, h - 1 - rows + i, chunk, Style::new().yellow());
+                }
+                page = h.saturating_sub(top + 1 + rows).max(1);
+                start = start.min(pos).max((pos + 1).saturating_sub(page));
+                for (i, file) in files.iter().enumerate().skip(start).take(page) {
+                    let (text, style) = change_line(file, i == pos);
+                    put(f, top + i - start, text, style)
+                }
+                if files.is_empty() {
+                    put(f, top, "No files to display", Style::new().dim())
+                }
+                put(
+                    f,
+                    h.saturating_sub(1),
+                    format!(
+                        "{}/{} ↑↓ · Enter diff · q close",
+                        (pos + 1).min(files.len()),
+                        files.len()
+                    ),
+                    title(),
+                );
+            })?;
+            let (key, mouse) = read(false)?;
+            if let Some((_, y)) = mouse {
+                if y < top || y >= top + page || start + y - top >= files.len() {
+                    continue;
+                }
+                pos = start + y - top;
+            }
+            if mouse.is_some() || key == K::Enter {
+                if let Some(file) = files.get(pos)
+                    && let Err(e) = launch_diff(owner, &row, &branch, file)
+                {
+                    error = format!("Cannot open diff · {e}")
+                }
+            } else if matches!(key, K::Esc | K::Char('q')) {
+                if !full {
+                    tm(&["set-option", "-pt", owner, "@aw_changes_off", "1"])?;
+                    tm(&["select-pane", "-t", owner])?;
+                }
+                return Ok(());
+            } else {
+                pos = scroll(key, pos, page, files.len())
+            }
+        }
+    })
+}

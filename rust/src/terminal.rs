@@ -6,7 +6,8 @@ pub use server::{callback, launch};
 
 use crate::model::{Id, Row, clean, now, state_dir};
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use host::{focus, focus_terminal, terminal, tm, which, window_name};
+pub(crate) use host::tm;
+use host::{focus, focus_terminal, terminal, which, window_name};
 use server::private_tmux;
 use std::{
     collections::{HashMap, HashSet},
