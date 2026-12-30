@@ -458,7 +458,7 @@ class Dashboard:
                 self.activate(ord("O"), source, win)
         elif key in NEW_KEYS or key == ord("D"):
             self.create(win, key, row)
-        elif key == ord("f"):
+        elif key in (ord("f"), curses.KEY_F9):
             self.refresh_at = 0
         elif key == ord("b"):
             self.panes.hide_side()

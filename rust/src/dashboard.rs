@@ -644,7 +644,7 @@ impl Dashboard {
                 }
             }
             K::Char(c @ ('n' | 'N' | 'D' | 'M')) => self.create(t, c, row)?,
-            K::Char('f') => self.next = Instant::now(),
+            K::Char('f') | K::F(9) => self.next = Instant::now(),
             K::Char('b') => {
                 self.panes.hide_side(None)?;
             }

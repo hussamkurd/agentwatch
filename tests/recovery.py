@@ -5,6 +5,7 @@ import os
 import pty
 import select
 import struct
+import subprocess
 import termios
 import uuid
 
@@ -20,13 +21,15 @@ private = partial(tmux, server="agentwatch-live")
 for binary in ("claude", "opencode"):
     stub(binary, 'echo "$2 $$" >> "$HOME/launches"\necho "$2 $$"\nread answer')
 stub("osascript", 'echo "$3" >> "$HOME/attach"')
+project = root / "project end;"
+project.mkdir()
 claude, opencode = str(uuid.uuid4()), "ses_" + uuid.uuid4().hex
 append(
     root / "sessions/1.json",
     pid=os.getpid(),
     sessionId=claude,
     status="waiting",
-    cwd=str(root),
+    cwd=str(project),
     name="One",
 )
 transcript = root / "projects/demo" / (claude + ".jsonl")
@@ -55,6 +58,7 @@ def launch(command=None):
             output.extend(data)
         return output
 
+    console.send = lambda keys: os.write(fd, keys)
     output = bytearray()
     try:
         yield console
@@ -124,6 +128,36 @@ try:
         append(transcript, type="assistant", message={"content": "Updated taxes again"})
         wait_for(read, b"Updated taxes again")
         assert private("show-options", "-v", "status") == "3"
+        # Opening the sidebar must never replace the original PTY or lose input.
+        subprocess.run(["git", "init", "-q", project], check=True)
+        (project / "example.txt").write_text("pending change\n")
+        private("send-keys", "-t", side, "draft")
+        def owned(tag):
+            read()
+            return private("list-panes", "-a", "-f", "#{@aw_" + tag + "_owner}",
+                           "-F", "#{pane_id} #{@aw_" + tag + "_owner}")
+
+        read.send(b"\x02v")
+        full = wait_for(lambda: owned("full"), side).split()[0]
+        wait_for(lambda: private("capture-pane", "-p", "-t", full), "example.txt")
+        private("send-keys", "-t", full, "q")
+        wait_for(lambda: str(not owned("full")), "True")
+        private("resize-window", "-t", side, "-x", "190")
+        sidebar = wait_for(lambda: owned("changes"), side).split()[0]
+        assert private("display-message", "-p", "-t", side, "#{pane_active}") == "1"
+        wait_for(lambda: private("capture-pane", "-p", "-t", sidebar), "example.txt")
+        read.send(b"\x02v")
+        wait_for(lambda: str(not owned("changes")), "True")
+        read.send(b"\x02v")
+        wait_for(lambda: owned("changes"), side)
+        read.send(b"\x02h")
+        wait_for(lambda: str(not owned("changes")), "True")
+        assert private("list-panes", "-t", first, "-F", "#{pane_id}") == first
+        private("send-keys", "-t", first, "Enter")
+        wait_for(lambda: owned("changes"), side)
+        private("resize-window", "-t", side, "-x", "120")
+        wait_for(lambda: str(not owned("changes")), "True")
+        assert "draft" in private("capture-pane", "-p", "-t", side)
         private("select-pane", "-t", first)
         private("send-keys", "-t", first, "P", "o")
         original = sorted(wait_for(panes, opencode).splitlines())

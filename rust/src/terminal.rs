@@ -118,13 +118,121 @@ fn layout() -> Result<Layout> {
         .collect())
 }
 
+// tmux tokenizes a trailing semicolon even when argv bypasses the shell.
+fn literal_args(args: &[&str]) -> Result<String> {
+    let escaped: Vec<_> = args
+        .iter()
+        .map(|arg| match arg.strip_suffix(';') {
+            Some(prefix) => format!("{prefix}\\;"),
+            None => (*arg).to_owned(),
+        })
+        .collect();
+    tm(&escaped.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
 fn session_command(args: Vec<&str>, cwd: &str, argv: &[String]) -> Result<String> {
     let executable = exe()?;
     let mut cmd = Vec::with_capacity(args.len() + 3 + argv.len());
     cmd.extend(args);
     cmd.extend([executable.as_str(), "--run-session", cwd]);
     cmd.extend(argv.iter().map(String::as_str));
-    tm(&cmd)
+    literal_args(&cmd)
+}
+
+// Only tagged companions may be removed when an agent moves between windows.
+fn close_sidebar(owner: &str) -> Result<()> {
+    if private_tmux() {
+        let filter = format!("#{{==:#{{@aw_changes_owner}},{owner}}}");
+        for pane in tm(&["list-panes", "-t", owner, "-f", &filter, "-F", "#{pane_id}"])?.lines() {
+            let _ = tm(&["kill-pane", "-t", pane]);
+        }
+    }
+    Ok(())
+}
+
+fn sync_sidebar(owner: &str, row: &Row, previous: Option<&(String, String)>) -> Result<()> {
+    let layout = tm(&[
+        "list-panes",
+        "-t",
+        owner,
+        "-F",
+        "#{pane_id} #{pane_width} #{session_attached} #{?@aw_changes_toggle,1,0} #{?@aw_changes_off,1,0} #{@aw_changes_owner}",
+    ])?;
+    let mut width = 0;
+    let mut toggle = false;
+    let mut enabled = false;
+    let mut sidebar = None;
+    for line in layout.lines() {
+        let parts = line.split_whitespace().collect::<Vec<_>>();
+        if parts[0] == owner {
+            width += parts[1].parse::<usize>()?;
+            toggle = parts[3] == "1";
+            enabled = parts[2] != "0" && parts[4] != "1";
+        } else if parts.get(5) == Some(&owner) {
+            width += parts[1].parse::<usize>()? + 1;
+            sidebar = Some(parts[0]);
+        }
+    }
+    if toggle {
+        tm(&["set-option", "-pu", "-t", owner, "@aw_changes_toggle"])?;
+        enabled = sidebar.is_none();
+        tm(&[
+            "set-option",
+            "-p",
+            "-t",
+            owner,
+            "@aw_changes_off",
+            if enabled { "0" } else { "1" },
+        ])?;
+    }
+    let branch = row.branches.first().map_or("", String::as_str);
+    let wide = width >= 112;
+    if let Some(pane) = sidebar {
+        if enabled && wide && previous.is_some_and(|(log, b)| log == &row.transcript && b == branch)
+        {
+            return Ok(());
+        }
+        tm(&["kill-pane", "-t", pane])?;
+    }
+    if !enabled
+        || (!wide && !toggle)
+        || !Path::new(&row.cwd)
+            .ancestors()
+            .any(|d| d.join(".git").exists())
+    {
+        return Ok(());
+    }
+    let executable = exe()?;
+    let session;
+    let mut cmd = if wide {
+        vec!["split-window", "-dh", "-l", "40", "-t", owner]
+    } else {
+        session = tm(&["display-message", "-p", "-t", owner, "#{session_id}:"])?;
+        vec!["new-window", "-t", &session, "-n", "Changes"]
+    };
+    cmd.extend([
+        "-P",
+        "-F",
+        "#{pane_id}",
+        &executable,
+        "--changes",
+        owner,
+        &row.app,
+        &row.cwd,
+        &row.transcript,
+        branch,
+    ]);
+    if !wide {
+        cmd.push("full");
+    }
+    let pane = literal_args(&cmd)?;
+    let tag = if wide {
+        "@aw_changes_owner"
+    } else {
+        "@aw_full_owner"
+    };
+    tm(&["set-option", "-p", "-t", &pane, tag, owner])?;
+    Ok(())
 }
 
 #[derive(Default)]
@@ -136,6 +244,7 @@ pub struct Panes {
     opened: HashMap<Key, String>,
     windows: Layout,
     visible: HashMap<String, usize>,
+    sources: HashMap<String, (String, String)>,
     contexts: HashMap<String, (bool, Vec<String>)>,
     status_height: Option<usize>,
 }
@@ -251,12 +360,23 @@ impl Panes {
             return;
         }
         let lookup: HashMap<_, _> = rows.iter().map(|r| (r.id(), r)).collect();
+        let mut sources = HashMap::new();
         let mut height = 1;
         let mut current = HashMap::new();
         for ((id, _), pane) in &self.opened {
             let (Some(width), Some(row)) = (self.visible.get(pane), lookup.get(id)) else {
                 continue;
             };
+            if !row.mini && !JOB.is_match(&row.sid) {
+                let _ = sync_sidebar(pane, row, self.sources.get(pane));
+                sources.insert(
+                    pane.clone(),
+                    (
+                        row.transcript.clone(),
+                        row.branches.first().cloned().unwrap_or_default(),
+                    ),
+                );
+            }
             let lines: Vec<_> = footer(row, *width)
                 .iter()
                 .take(4)
@@ -292,6 +412,7 @@ impl Panes {
             }
             current.insert(pane.clone(), state);
         }
+        self.sources = sources;
         self.contexts = current;
         if self.status_height != Some(height)
             && !self.home.is_empty()
@@ -342,6 +463,7 @@ impl Panes {
         let visible = tm(&["list-panes", "-t", &self.home, "-F", "#{pane_id}"])?;
         for ((id, _), pane) in &self.opened {
             if identity.is_none_or(|i| id == i) && visible.lines().any(|v| v == pane) {
+                close_sidebar(pane)?;
                 tm(&["break-pane", "-d", "-s", pane])?;
                 tm(&["select-pane", "-t", &self.home])?;
                 return Ok(true);
@@ -487,6 +609,7 @@ impl Panes {
             .get(pane)
             .context("Window unavailable")?
             .clone();
+        tm(&["select-pane", "-t", pane])?;
         let (placed, tty) = if shared && self.viewer_attached()? {
             let (tty, previous) = self.viewer.clone().unwrap();
             if previous != name {
@@ -538,6 +661,7 @@ impl Panes {
             {
                 return self.attach(&pane, bounds, shared);
             }
+            close_sidebar(&pane)?;
             create.extend(["/bin/sleep", "120"]);
             let empty = tm(&create)?;
             let joined = tm(&["join-pane", "-d", "-s", &pane, "-t", &empty]);
@@ -581,7 +705,7 @@ impl Panes {
             "-f",
             "#{pane_active}",
             "-F",
-            "#{pane_id}",
+            "#{?@aw_changes_owner,#{@aw_changes_owner},#{pane_id}}",
         ])?;
         if active == self.home {
             return Ok(selected.cloned());
@@ -742,6 +866,7 @@ impl Panes {
             .context("Dashboard pane unavailable")?;
         for pane in self.opened.values() {
             if layout.get(pane) == Some(window) {
+                close_sidebar(pane)?;
                 tm(&["break-pane", "-d", "-s", pane])?;
             }
         }
@@ -750,6 +875,7 @@ impl Panes {
         let side = ((width as f64 * 0.30).round_ties_even() as i64).clamp(26, 52);
         let size = (width - side - 1).max(12).to_string();
         let pane = if let Some(target) = target {
+            close_sidebar(&target)?;
             tm(&[
                 "join-pane",
                 "-h",
