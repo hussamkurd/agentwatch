@@ -220,6 +220,30 @@ def _literal_args(*args):
     return tm(*(arg[:-1] + r"\;" if arg.endswith(";") else arg for arg in args))
 
 
+def open_terminal(owner, cwd):
+    if not os.path.isabs(cwd) or not os.path.isdir(cwd) or not os.access(cwd, os.R_OK | os.X_OK):
+        return "Folder unavailable"
+    try:
+        target = tm("display-message", "-p", "-t", owner,
+                    "#{pane_id} #{pane_dead} #{session_id}: #{?SSH_CONNECTION,1,0}")
+        pane, dead, session, ssh = target.split()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "Agent unavailable"
+    if pane != owner or dead != "0":
+        return "Agent unavailable"
+    try:
+        if sys.platform == "darwin" and ssh == "0" and "SSH_CONNECTION" not in os.environ:
+            subprocess.run(["/usr/bin/open", "-b", "com.apple.Terminal", cwd],
+                           check=True, capture_output=True, timeout=5)
+        else:
+            shell = os.environ.get("SHELL", "")
+            _literal_args("new-window", "-t", session, "-n", "Terminal", sys.executable,
+                          "-c", RUN_SESSION, cwd, shell if os.path.isabs(shell) else "/bin/sh", "-i")
+        return ""
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "Cannot open Terminal"
+
+
 def _close_sidebar(owner):
     if private_tmux():
         panes = tm("list-panes", "-s", "-t", owner, "-F",
@@ -254,13 +278,13 @@ def _sync_sidebar(owner, row, previous):
     branch = row.branches[0] if row.branches else ""
     wide = width >= 112
     if sidebar:
-        if enabled and wide and previous == (row.transcript, branch):
+        if enabled and wide and previous == (row.transcript, branch, row.cwd):
             return
         tm("kill-pane", "-t", sidebar)
     if not enabled or (not wide and not toggle):
         return
     path = Path(row.cwd)
-    if not any((directory / ".git").exists() for directory in (path, *path.parents)):
+    if not toggle and not any((directory / ".git").exists() for directory in (path, *path.parents)):
         return
     args = (["split-window", "-dh", "-l", "40", "-t", owner] if wide
             else ["new-window", "-t", tm("display-message", "-p", "-t", owner, "#{session_id}:"),
@@ -362,7 +386,7 @@ class Panes:
             if not row.mini and not JOB_ID.fullmatch(row.sid):
                 with suppress(ValueError, OSError, subprocess.TimeoutExpired):
                     _sync_sidebar(pane, row, self.sources.get(pane))
-                sources[pane] = row.transcript, row.branches[0] if row.branches else ""
+                sources[pane] = row.transcript, row.branches[0] if row.branches else "", row.cwd
             info = insights[row.identity]
             summary = "Task · " + short_title(row)
             if info.preview:

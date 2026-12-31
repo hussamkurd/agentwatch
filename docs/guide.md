@@ -59,7 +59,9 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a rea
 
 ### Review changed files
 
-Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Delegated jobs and projects outside Git have no sidebar.
+Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Outside Git, use **Ctrl+B** then **v** to open the panel manually. Delegated jobs have no sidebar.
+
+**Click Terminal** or focus Changes with **Ctrl+B** then **→** and press **t**. A separate macOS Terminal opens in the session’s working folder, including a nested project folder. Over SSH, a new tmux window opens on the same host. Type `exit` to close the shell. The agent keeps running and both processes share the files. The shortcut works even when the file list is empty.
 
 **Click a file** to open a separate Mac window while the agent stays visible. To use the keyboard, focus Changes with **Ctrl+B** then **→**, select a file with **↑** or **↓** and press **Enter**. The window shows the patch with context lines. A green **+** marks added lines and a red **−** marks removed lines. Code uses lightweight syntax highlighting. Scroll with the wheel or trackpad, select text and press **Cmd+C** to copy. Close with the red window button, **Cmd+W**, **q** or **Esc**.
 

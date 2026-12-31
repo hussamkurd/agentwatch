@@ -24,6 +24,7 @@ AgentWatch currently targets **macOS**. The computer running AgentWatch determin
 | Change layout | `⇧ W` | `Shift+W` | `Shift+W` |
 | Choose the agent display | `⇧ O` | `Shift+O` | `Shift+O` |
 | Toggle Changes | `⌃ B` then `v` | `Ctrl+B` then `v` | `Ctrl+B` then `v` |
+| Open Terminal in focused Changes | `t` | `t` | `t` |
 | Focus Changes | `⌃ B` then `→` | `Ctrl+B` then `→` | `Ctrl+B` then `→` |
 | Return to the dashboard | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
 | Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
@@ -94,7 +95,8 @@ These sequences apply to agent panes in AgentWatch’s private tmux server. Pres
 
 | Sequence | Action |
 | --- | --- |
-| `Ctrl+B` then `v` | Toggle [Changes](guide.md#review-changed-files) in a local Git session. In a narrow window, open the list full size. |
+| `Ctrl+B` then `v` | Toggle [Changes](guide.md#review-changed-files) in a local session, including outside Git. In a narrow window, open the list full size. |
+| Click **Terminal** or press `t` in Changes | Open the session folder in macOS Terminal or a new tmux window over SSH. Type `exit` to close the shell. |
 | `Ctrl+B` then `→` or `←` | Focus the sidebar on the right or return to the agent on the left. |
 | Click a file or press `↑` / `↓` then `Enter` | Open a separate read-only Mac window with code colors and +/- markers. |
 | Wheel or trackpad | Scroll the open patch. Use **Cmd+C** to copy selected text. |

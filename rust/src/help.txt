@@ -20,7 +20,7 @@ D delegate this task · M new job · f refresh · b close side
 New agent · @co or @agy then Tab or Enter · ↑↓ choose · Tab completes ./paths
 
 5 · Agent console
-Ctrl+B then v Changes · Ctrl+B then → focus · click or Enter diff · q close
+Ctrl+B then v Changes · Ctrl+B then → focus · t Terminal · Enter diff · q close
 Recorded PR · e explain change · M review on GitHub · Drag to copy · Cmd+V to paste
 Ctrl+B then h dashboard (pauses Auto) · q shell · Shift+O display · Shift+N new window · Shift+D delegate
 Window placement, desktop alerts and link opening require macOS.

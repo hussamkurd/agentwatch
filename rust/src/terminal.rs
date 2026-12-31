@@ -139,6 +139,41 @@ fn session_command(args: Vec<&str>, cwd: &str, argv: &[String]) -> Result<String
     literal_args(&cmd)
 }
 
+pub(crate) fn open_terminal(owner: &str, cwd: &str) -> Result<()> {
+    let folder = Path::new(cwd);
+    ensure!(
+        folder.is_absolute() && folder.join(".").is_dir() && folder.read_dir().is_ok(),
+        "Folder unavailable"
+    );
+    let target = tm(&[
+        "display-message",
+        "-p",
+        "-t",
+        owner,
+        "#{pane_id} #{pane_dead} #{session_id}: #{?SSH_CONNECTION,1,0}",
+    ])
+    .context("Agent unavailable")?;
+    let fields = target.split_whitespace().collect::<Vec<_>>();
+    let [pane, "0", session, ssh] = fields.as_slice() else {
+        bail!("Agent unavailable")
+    };
+    ensure!(*pane == owner, "Agent unavailable");
+    if cfg!(target_os = "macos") && *ssh == "0" && env::var_os("SSH_CONNECTION").is_none() {
+        return host::open_folder(cwd);
+    }
+    let shell = env::var("SHELL")
+        .ok()
+        .filter(|s| Path::new(s).is_absolute())
+        .unwrap_or_else(|| "/bin/sh".into());
+    session_command(
+        vec!["new-window", "-t", session, "-n", "Terminal"],
+        cwd,
+        &[shell, "-i".into()],
+    )
+    .context("Cannot open Terminal")?;
+    Ok(())
+}
+
 // Only tagged companions may be removed when an agent moves between windows.
 fn close_sidebar(owner: &str) -> Result<()> {
     if private_tmux() {
@@ -162,7 +197,7 @@ fn close_sidebar(owner: &str) -> Result<()> {
     Ok(())
 }
 
-fn sync_sidebar(owner: &str, row: &Row, previous: Option<&(String, String)>) -> Result<()> {
+fn sync_sidebar(owner: &str, row: &Row, previous: Option<&(String, String, String)>) -> Result<()> {
     let layout = tm(&[
         "list-panes",
         "-t",
@@ -200,7 +235,11 @@ fn sync_sidebar(owner: &str, row: &Row, previous: Option<&(String, String)>) -> 
     let branch = row.branches.first().map_or("", String::as_str);
     let wide = width >= 112;
     if let Some(pane) = sidebar {
-        if enabled && wide && previous.is_some_and(|(log, b)| log == &row.transcript && b == branch)
+        if enabled
+            && wide
+            && previous.is_some_and(|(log, b, cwd)| {
+                log == &row.transcript && b == branch && cwd == &row.cwd
+            })
         {
             return Ok(());
         }
@@ -208,9 +247,10 @@ fn sync_sidebar(owner: &str, row: &Row, previous: Option<&(String, String)>) -> 
     }
     if !enabled
         || (!wide && !toggle)
-        || !Path::new(&row.cwd)
-            .ancestors()
-            .any(|d| d.join(".git").exists())
+        || (!toggle
+            && !Path::new(&row.cwd)
+                .ancestors()
+                .any(|d| d.join(".git").exists()))
     {
         return Ok(());
     }
@@ -256,7 +296,7 @@ pub struct Panes {
     opened: HashMap<Key, String>,
     windows: Layout,
     visible: HashMap<String, usize>,
-    sources: HashMap<String, (String, String)>,
+    sources: HashMap<String, (String, String, String)>,
     contexts: HashMap<String, (bool, Vec<String>)>,
     status_height: Option<usize>,
 }
@@ -390,6 +430,7 @@ impl Panes {
                     (
                         row.transcript.clone(),
                         row.branches.first().cloned().unwrap_or_default(),
+                        row.cwd.clone(),
                     ),
                 );
             }

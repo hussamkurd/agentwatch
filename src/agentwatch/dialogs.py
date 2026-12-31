@@ -21,7 +21,7 @@ from .insights import session_edits, session_pr
 from .model import Row
 from .paths import EXECUTABLE, STATE
 from .screen import configure
-from .terminal import open_link, tm
+from .terminal import open_link, open_terminal, tm
 from .view import clip, fit, task
 
 ENTER = ("\n", "\r", curses.KEY_ENTER)
@@ -220,7 +220,7 @@ def help_screen(win):
             "New agent · @co or @agy then Tab or Enter · ↑↓ choose · Tab completes ./paths",
             "",
             "5 · Agent console",
-            "Ctrl+B then v Changes · Ctrl+B then → focus · click or Enter diff · q close",
+            "Ctrl+B then v Changes · Ctrl+B then → focus · t Terminal · Enter diff · q close",
             "Recorded PR · e explain change · M review on GitHub · Drag to copy · Cmd+V to paste",
             "Ctrl+B then h dashboard (pauses Auto) · q shell · Shift+O display · Shift+N new window · Shift+D delegate",
             "Window placement, desktop alerts and link opening require macOS.",
@@ -673,6 +673,7 @@ def _changes_list(win, owner, args, requests):
     full = rest == ["full"]
     row = Row(app, "", 0, cwd, "", "", "", transcript=transcript, branches=(recorded,) if recorded else ())
     window = tm("display-message", "-p", "-t", os.environ["TMUX_PANE"], "#{window_id}")
+    terminal = f"[Terminal] t · {_path(Path(cwd).name or cwd)}"
     pos = start = refresh = 0
     files = []
     branch = origin = error = ""
@@ -717,11 +718,12 @@ def _changes_list(win, owner, args, requests):
         win.erase()
         h, w = win.getmaxyx()
         w = max(1, w - 1)
-        top = 0
+        _put(win, 0, terminal, curses.A_REVERSE)
+        top = 1
         session_label = f"Session · {recorded}" if recorded and recorded != branch else ""
         for label in (f"CHANGES · {branch}", origin, session_label):
             for chunk in _wrapped(label, w, h - top - 4):
-                _put(win, top, chunk, curses.A_BOLD | _color(1) if top == 0 else 0)
+                _put(win, top, chunk, curses.A_BOLD | _color(1) if top == 1 else 0)
                 top += 1
         buttons = None
         if pr and top + 6 < h:
@@ -770,7 +772,9 @@ def _changes_list(win, owner, args, requests):
             if not state & curses.BUTTON1_PRESSED:
                 continue
             index = start + y - top
-            if y == buttons and x < 16:
+            if y == 0 and x < 12:
+                key = "t"
+            elif y == buttons and x < 16:
                 key = "e"
             elif y == buttons and 17 <= x < 33:
                 key = "M"
@@ -780,6 +784,11 @@ def _changes_list(win, owner, args, requests):
                 pos, key = index, "\n"
             else:
                 continue
+        if key == "t":
+            error = open_terminal(owner, cwd)
+            if error:
+                refresh = time.monotonic() + 3
+            continue
         if pr and key == "M":
             repo, number = pr
             if confirm_action(win, f"Open PR #{number} in browser?", repo, "Review and merge on GitHub"):
