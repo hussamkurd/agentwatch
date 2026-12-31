@@ -472,13 +472,28 @@ impl Panes {
         ])? == "1 1")
     }
 
+    pub fn open_count(&self) -> usize {
+        self.opened.len()
+    }
+
     pub fn hide_side(&self, identity: Option<&Id>) -> Result<bool> {
+        self.hide_side_if(identity, |_| Ok(true))
+    }
+
+    pub fn hide_side_if(
+        &self,
+        identity: Option<&Id>,
+        confirm: impl FnOnce(&Id) -> Result<bool>,
+    ) -> Result<bool> {
         if self.home.is_empty() || self.opened.is_empty() {
             return Ok(false);
         }
         let visible = tm(&["list-panes", "-t", &self.home, "-F", "#{pane_id}"])?;
         for ((id, _), pane) in &self.opened {
             if identity.is_none_or(|i| id == i) && visible.lines().any(|v| v == pane) {
+                if !confirm(id)? {
+                    return Ok(true); // Consume the click even when the user cancels.
+                }
                 close_sidebar(pane)?;
                 tm(&["break-pane", "-d", "-s", pane])?;
                 tm(&["select-pane", "-t", &self.home])?;

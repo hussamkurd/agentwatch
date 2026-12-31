@@ -7,7 +7,7 @@ import subprocess
 import time
 
 from .alerts import Alerts
-from .dialogs import actions, choose_display, confirm_remote, edit, help_screen, panel
+from .dialogs import actions, choose_display, confirm_action, confirm_remote, edit, help_screen, panel
 from .gitinfo import GitInfo
 from .insights import inspect_row, usage_lines
 from .model import GROUPS
@@ -179,7 +179,15 @@ class Dashboard:
         self.filter_by("All")
         self.selected = target
 
-    def mouse(self):
+    def close_side(self, win, identity=None):
+        def confirm(target):
+            row = next((r for r in self.sessions.rows if r.identity == target), None)
+            return confirm_action(win, "Close side pane?", task(row) if row else " · ".join(target),
+                                  "Close pane and keep agent running")
+
+        return self.panes.hide_side(identity, confirm=confirm)
+
+    def mouse(self, win):
         try:
             _, x, y, _, button = curses.getmouse()
         except curses.error:
@@ -187,10 +195,10 @@ class Dashboard:
         if not button & curses.BUTTON1_PRESSED:
             return None
         if y not in self.hits:
-            self.panes.hide_side()
+            self.close_side(win)
             return None
         pos, end = self.hits[y]
-        if not self.two_windows and self.panes.hide_side(self.view[pos].identity):
+        if not self.two_windows and self.close_side(win, self.view[pos].identity):
             return None
         self.pos = pos
         self.selected = self.view[self.pos].identity
@@ -214,26 +222,33 @@ class Dashboard:
             pending.extend(children.get(key, ()))
         return keys
 
-    def visibility(self, key):
+    def visibility(self, win, key):
         undo = key == ord("u")
         if undo:
             if not self.history:
                 self.notice = "Nothing to undo"
                 return
             keys, hide = self.history[-1]
+            target = "Undo the last restore"
         elif self.view:
             row = self.view[self.pos]
             keys = [row.identity]
+            target = f"{row.app} · {task(row)}"
             if key == ord("X"):
-                for _, _, section in self.projection.sections:
+                for _, heading, section in self.projection.sections:
                     if any(i == self.pos for i, _ in section):
                         keys = [item.identity for _, item in section]
+                        target = f"Section · {heading}"
                         break
             elif not self.hidden:
                 keys = self.archive_keys(row.identity)
             hide = not self.hidden
         else:
             return
+        if hide:
+            title = f"Hide {len(keys)} session{'s' if len(keys) != 1 else ''}?"
+            if not confirm_action(win, title, target, "Hide from dashboard"):
+                return
         change_hidden(keys, hide)
         if undo:
             self.history.pop()
@@ -370,7 +385,7 @@ class Dashboard:
             return
         self.notice = ""
         if key == curses.KEY_MOUSE:
-            key = self.mouse()
+            key = self.mouse(win)
             if key is None:
                 return
         row = self.view[self.pos] if self.view else None
@@ -449,7 +464,7 @@ class Dashboard:
             if self.hidden:
                 self.notice = "x restore · X section · H back"
         elif key in (ord("x"), ord("X"), ord("u")):
-            self.visibility(key)
+            self.visibility(win, key)
         elif key in (curses.KEY_F11, curses.KEY_F12):
             source = self.panes.active_source(self.sessions.rows, row)
             if key == curses.KEY_F12:
@@ -458,10 +473,16 @@ class Dashboard:
                 self.activate(ord("O"), source, win)
         elif key in NEW_KEYS or key == ord("D"):
             self.create(win, key, row)
+        elif key == curses.KEY_F8:
+            self.auto = False
+            self.following = None
+            self.panes.hide_side()
+            if not focus_host(self.panes.home):
+                self.notice = "Select the AgentWatch dashboard window to finish returning"
         elif key in (ord("f"), curses.KEY_F9):
             self.refresh_at = 0
         elif key == ord("b"):
-            self.panes.hide_side()
+            self.close_side(win)
         elif row and key == ord("J"):
             if not row.key:
                 self.notice = "No unique Jira key found"
@@ -481,7 +502,11 @@ def dashboard(win, hours):
             app.frame(win)
             key = win.getch()
             if key == ord("q") or (key == 27 and not app.query):
-                return
+                count = len(app.panes.opened)
+                if not count or confirm_action(win, "Quit AgentWatch?",
+                                               f"Keep {count} agent pane(s) running", "Quit dashboard"):
+                    return
+                continue
             try:
                 if key == -1:
                     app.advance()

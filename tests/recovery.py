@@ -83,7 +83,7 @@ def panes():
 
 
 def quit_dashboard(target):
-    private("send-keys", "-t", target, "q")
+    private("send-keys", "-t", target, "q", "y")
     wait_for(lambda: str(not private("list-clients")), "True")
 
 
@@ -103,6 +103,7 @@ def managed(target, *keys):
 
 
 try:
+    os.environ["XDG_CONFIG_HOME"] = str(root / "old")
     with launch() as read:
         wait_for(read, b"AGENTWATCH")
         first = home()
@@ -180,11 +181,12 @@ try:
 
     os.environ["AGENTWATCH_USD_PER_MILLION"] = '{"Claude":4}'
     os.environ["DELEGATE_HOST"] = "fixture-host"
+    os.environ["XDG_CONFIG_HOME"] = str(root / "current")
     with launch() as read:
         wait_for(read, b"AGENTWATCH")
         current = home()
         assert current and current != first
-        for name in ("AGENTWATCH_USD_PER_MILLION", "DELEGATE_HOST"):
+        for name in ("AGENTWATCH_USD_PER_MILLION", "DELEGATE_HOST", "XDG_CONFIG_HOME"):
             assert private("show-environment", "-t", current, name) == f"{name}={os.environ[name]}"
         private("send-keys", "-t", current, "l", "Enter")
         wait_for(lambda: private("list-panes", "-t", current, "-F", "#{pane_id}"), side)
@@ -205,14 +207,16 @@ echo "$3" >> "$HOME/attach"
 echo "$4 $5 $6 $7" >> "$HOME/positions"
 echo "placed $(cat "$HOME/tty")"''')
     private("set-environment", "-g", "TERM_PROGRAM", "Apple_Terminal")
+    del os.environ["XDG_CONFIG_HOME"]
     with launch() as first_read:
         wait_for(first_read, b"AGENTWATCH")
         first = home()
+        assert private("show-environment", "-t", first, "XDG_CONFIG_HOME") == "-XDG_CONFIG_HOME"
         with managed(first, "P", "O", "Down", "Enter"):
             live = viewer()
             private("send-keys", "-t", live, "unfinished")
             original = sorted(panes().splitlines())
-            private("send-keys", "-t", first, "q")
+            private("send-keys", "-t", first, "q", "y")
             wait_for(lambda: str(not home()), "True")
             wait_for(lambda: str("dashboard-" not in private("list-clients", "-F", "#{session_name}")), "True")
             with launch() as read:

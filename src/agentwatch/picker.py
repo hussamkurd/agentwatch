@@ -51,11 +51,25 @@ def projects(rows, current):
     ]
 
 
+def _folders(query):
+    path = os.path.expanduser(query)
+    parent, prefix = os.path.split(path) if query != "~" else (path, "")
+    try:
+        with os.scandir(parent) as entries:
+            found = sorted(e.path for e in entries if e.name.startswith(prefix) and e.is_dir())
+    except OSError:
+        return []
+    if prefix in ("", ".", ".."):
+        found.insert(0, path)
+    return found
+
+
 def picker(win, rows, current, kind, *, locked=None):
     choices = [] if locked else projects(rows, current)
     query = ""
     index = 0
-    agents = DELEGATES if kind == "DELEGATE TO MAC MINI" else AGENTS
+    local = kind != "DELEGATE TO MAC MINI"
+    agents = AGENTS if local else DELEGATES
     app = agents[0]
     win.timeout(-1)
     try:
@@ -70,13 +84,19 @@ def picker(win, rows, current, kind, *, locked=None):
                     except curses.error:
                         pass
 
-            matches = [p for p in choices if query.casefold() in p.casefold()]
-            if query.startswith(("/", "~", "./", "../")):
-                path = os.path.abspath(os.path.expanduser(query))
-                if os.path.isdir(path):
-                    matches = [path] + [p for p in matches if p != path]
-                else:
-                    matches = []
+            agent = local and query.startswith("@")
+            folder = query == "~" or query.startswith(("/", "~/", "./", "../"))
+            if agent:
+                prefix = query[1:].casefold()
+                matches = [name for name in agents if name.casefold().startswith(prefix)
+                           or (name == "Antigravity" and "agy".startswith(prefix))]
+            elif local and folder:
+                matches = _folders(query)
+            else:
+                matches = [p for p in choices if query.casefold() in p.casefold()]
+                if folder:
+                    path = os.path.abspath(os.path.expanduser(query))
+                    matches = [path] + [p for p in matches if p != path] if os.path.isdir(path) else []
             index = max(0, min(index, len(matches) - 1))
             draw(0, kind, curses.A_BOLD)
             draw(
@@ -84,7 +104,14 @@ def picker(win, rows, current, kind, *, locked=None):
                 "  ".join(f"[{name}]" if name == app else name for name in agents),
                 curses.A_BOLD,
             )
-            draw(2, "Tab or ←/→ agent · Esc cancel")
+            if agent:
+                draw(2, "↑↓ choose agent · Tab or Enter accept · Esc cancel")
+            elif local and folder:
+                draw(2, "↑↓ folder · Tab complete · Enter start · Esc cancel")
+            elif local:
+                draw(2, "@ agent · Tab or ←/→ cycle · Enter start · Esc cancel")
+            else:
+                draw(2, "Tab or ←/→ agent · Esc cancel")
             if locked:
                 draw(4, f"{locked.app} · {locked.sid}", curses.A_BOLD)
                 draw(5, task(locked), curses.A_BOLD)
@@ -99,12 +126,13 @@ def picker(win, rows, current, kind, *, locked=None):
                     draw(
                         5 + i - first,
                         ("› " if i == index else "  ")
-                        + fit(Path(p).name or "/", min(26, w // 2))
-                        + "  "
-                        + p,
+                        + (p if agent else fit(Path(p).name or "/", min(26, w // 2)) + "  " + p),
                         curses.A_REVERSE if i == index else 0,
                     )
-                if matches:
+                if agent:
+                    if not matches:
+                        draw(5, "No matching agents")
+                elif matches:
                     path = matches[index]
                     draw(h - 3, path if len(path) < w else "…" + path[-max(1, w - 2) :])
                     action = "handoff" if kind == "DELEGATE TO MAC MINI" else "start"
@@ -114,11 +142,25 @@ def picker(win, rows, current, kind, *, locked=None):
             k = win.get_wch()
             if k == "\x1b":
                 return None
-            if k in ("\t", curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_BTAB):
+            enter = k in ("\n", "\r", curses.KEY_ENTER)
+            if agent and (enter or k == "\t"):
+                if matches:
+                    app = matches[index]
+                    query = ""
+                    index = 0
+            elif local and folder and k == "\t":
+                if matches:
+                    query = matches[index].rstrip("/") + "/"
+                    index = 0
+            elif k in ("\t", curses.KEY_LEFT, curses.KEY_RIGHT, curses.KEY_BTAB):
                 step = -1 if k in (curses.KEY_LEFT, curses.KEY_BTAB) else 1
                 app = agents[(agents.index(app) + step) % len(agents)]
-            elif k in ("\n", "\r", curses.KEY_ENTER) and matches:
-                return app, matches[index]
+            elif enter and matches:
+                if not local:
+                    return app, matches[index]
+                path = os.path.abspath(matches[index])
+                if os.path.isdir(path) and os.access(path, os.R_OK | os.X_OK):
+                    return app, path
             elif locked:
                 continue
             elif k == curses.KEY_UP:

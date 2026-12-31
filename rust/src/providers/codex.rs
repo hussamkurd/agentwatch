@@ -223,6 +223,7 @@ fn thread(r: &rusqlite::Row<'_>) -> rusqlite::Result<Thread> {
         stamp: r.get(3)?,
         transcript: s(4),
         tokens: r.get(9).ok(),
+        batch: origin == "exec",
         branches: nonempty(&branch).into_iter().map(String::from).collect(),
         ..Row::default()
     };
@@ -338,6 +339,25 @@ fn threads(db: &Connection, cut: f64) -> Result<(Vec<Thread>, Links)> {
     Ok((data, links))
 }
 
+fn recorded_parent(path: &Path, sid: &str) -> Option<Id> {
+    use std::io::Read;
+    thread_local! {static HEADERS:Cache<(String,String)>=RefCell::default();}
+    let (id, parent) = cached(&HEADERS, path, || {
+        let mut line = String::new();
+        BufReader::new(fs::File::open(path).ok()?.take(524288))
+            .read_line(&mut line)
+            .ok()?;
+        let event: Value = serde_json::from_str(&line).ok()?;
+        let meta = &event["payload"];
+        (event["type"] == "session_meta").then_some(())?;
+        Some((
+            meta["id"].as_str()?.into(),
+            meta["parent_thread_id"].as_str()?.into(),
+        ))
+    })?;
+    (id == sid && !parent.is_empty() && parent != sid).then(|| ("Codex".into(), parent))
+}
+
 pub(super) fn sessions(root: &Path, now: f64, cut: f64) -> Result<Vec<Row>> {
     thread_local! {static SUMMARIES:Cache<Summary>=RefCell::default();}
     let path = root.join("state_5.sqlite");
@@ -348,6 +368,9 @@ pub(super) fn sessions(root: &Path, now: f64, cut: f64) -> Result<Vec<Row>> {
     for t in threads {
         let mut row = t.row;
         let path = Path::new(&row.transcript);
+        if row.parent.is_none() && t.origin.contains("subagent") {
+            row.parent = recorded_parent(path, &row.sid);
+        }
         if let Some(stamp) = stamp(path)
             && let Some(summary) = cached(&SUMMARIES, path, || summary(path))
         {

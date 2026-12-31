@@ -5,6 +5,8 @@ struct Transcript {
     prompt: String,
     branch: String,
     completed: bool,
+    batch: bool,
+    parent: Option<Id>,
     cwd: String,
     name: String,
     tokens: Option<u64>,
@@ -154,6 +156,9 @@ impl Transcript {
                 };
                 if data.cwd.is_empty() {
                     data.cwd = text(&v["cwd"]).into();
+                    data.batch = v["entrypoint"] == "sdk-cli";
+                    data.parent = string_id(&v, &["parentSessionId", "hostSessionId"])
+                        .map(|p| ("Claude".into(), p.into()));
                 }
                 if let Some(name) = nonempty(text(&v["customTitle"])) {
                     data.name = name.into();
@@ -353,7 +358,8 @@ pub(super) fn sessions(root: &Path, cut: f64) -> Vec<Row> {
             transcript: file
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            parent,
+            parent: parent.or(data.parent),
+            batch: data.batch,
             ..Row::default()
         };
         with_work(&mut row, count, "background task");
@@ -400,6 +406,8 @@ pub(super) fn sessions(root: &Path, cut: f64) -> Vec<Row> {
             title,
             sid,
             detail: "Saved conversation".into(),
+            parent: data.parent,
+            batch: data.batch,
             key,
             source,
             tokens: data.tokens,

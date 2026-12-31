@@ -1,4 +1,4 @@
-"""Package Python sources and the shared OpenCode query, with stable order and timestamps across checkouts."""
+"""Package Python sources and shared data, with stable order and timestamps across checkouts."""
 
 import os
 import tempfile
@@ -11,7 +11,7 @@ TARGET = ROOT / "dist" / "agentwatch"
 
 
 def sources():
-    return sorted([*SOURCE.rglob("*.py"), SOURCE / "agentwatch/opencode.sql"])
+    return sorted([*SOURCE.rglob("*.py"), SOURCE / "agentwatch/opencode.sql", SOURCE / "agentwatch/explain.json", SOURCE / "agentwatch/viewer.swift"])
 
 
 def build():

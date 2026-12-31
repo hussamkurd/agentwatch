@@ -202,7 +202,7 @@ def exercise(root, capture):
         send("Enter")
         wait(lambda: tm("list-panes", "-t", home, "-F", "#{pane_id}"), workers[-1])
         assert original == pids()
-        send("b", "/", "C-u", "Enter")
+        send("b", "y", "/", "C-u", "Enter")
         wait(screen, "All (400)")
         for mode in ("Project", "Ticket", "Agent", "Status"):
             send("G")

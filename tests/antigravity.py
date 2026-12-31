@@ -33,7 +33,7 @@ with dashboard():
     assert not log.exists()
     press("Enter")
     assert wait_for(lambda: log.read_text() if log.exists() else "", sid).strip() == f"{project} --conversation {sid}"
-    assert "[Antigravity]" in press("b", "n", "Left")
+    assert "[Antigravity]" in press("b", "y", "n", "Left")
     press("Enter")
     assert log.read_text().splitlines()[-1].strip() == str(project)
 db.close()

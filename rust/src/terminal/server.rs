@@ -44,6 +44,25 @@ fn mouse_setup() -> Result<()> {
         "send-keys -M",
         "copy-mode -M",
     ])?;
+    // Some curses versions cannot report wheel-down. Send one key per tick in diffs.
+    let wheel_up = r##"if-shell -F "#{||:#{alternate_on},#{pane_in_mode},#{mouse_any_flag}}" { send-keys -M } { copy-mode -e }"##;
+    for (event, key, fallback) in [
+        ("WheelUpPane", "F6", wheel_up),
+        ("WheelDownPane", "F7", "send-keys -M"),
+    ] {
+        tm(&[
+            "bind-key",
+            "-n",
+            event,
+            "if-shell",
+            "-F",
+            "-t",
+            "=",
+            "#{&&:#{@aw_diff_owner},#{==:#{pane_in_mode},0}}",
+            &format!("send-keys -t = {key}"),
+            fallback,
+        ])?;
+    }
     // Keep the link in a pane option. Only the numeric pane ID reaches the shell.
     let command = format!(
         "{} --open-pane-link #{{pane_id}}",
@@ -107,7 +126,7 @@ fn configure(home: &str) -> Result<()> {
             "send-keys",
             "-t",
             home,
-            "b",
+            "F8",
         ])?;
     }
     tm(&[
@@ -154,7 +173,7 @@ fn configure(home: &str) -> Result<()> {
         "set-option",
         "-g",
         "status-right",
-        " Ctrl+b then v changes · D delegate · N window · h back · q quit ",
+        " Ctrl+b then v changes · D delegate · N window · h dashboard · q quit ",
     ])?;
     Ok(())
 }
@@ -188,7 +207,27 @@ fn private_dashboard(hours: u64) -> Result<()> {
         "-F",
         "#{session_id} #{session_attached}",
     ]);
-    let found = tm(&args).unwrap_or_default();
+    let existing = tm(&args);
+    // Refresh config before the next session inherits a previous launcher's opt-in.
+    if existing.is_ok() {
+        let private = |command: &[&str]| tm(&[&server[..], command].concat());
+        let settings = private(&["show-options", "-gv", "update-environment"])?;
+        for name in [
+            "XDG_CONFIG_HOME",
+            "AGENTWATCH_DIFF_VIEWER",
+            "SSH_CONNECTION",
+        ] {
+            if !settings.split_whitespace().any(|key| key == name) {
+                private(&[
+                    "set-option",
+                    "-ag",
+                    "update-environment",
+                    &format!(" {name}"),
+                ])?;
+            }
+        }
+    }
+    let found = existing.unwrap_or_default();
     let mut client = Command::new("tmux");
     client.args(server);
     if found.is_empty() {

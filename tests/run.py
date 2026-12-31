@@ -66,6 +66,7 @@ def run(suite):
             directory,
         )
         env.update(
+            AGENTWATCH_DIFF_VIEWER="terminal",
             PATH=f"{root}:/usr/bin:/bin", TERM="xterm-256color", LANG="en_US.UTF-8", SHELL="/bin/sh"
         )
         if NATIVE:
@@ -94,6 +95,8 @@ if __name__ == "__main__":
         "windows",
         "layout",
         "exit",
+        "focus",
+        "conversation_pr",
         "handoff",
         "recovery",
         "workflow",

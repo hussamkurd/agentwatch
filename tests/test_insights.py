@@ -29,6 +29,83 @@ class InsightsTest(unittest.TestCase):
                 file=stream,
             )
 
+    def test_session_pr(self):
+        from agentwatch.insights import session_pr
+        row = self.row("Claude")
+        url = "https://github.com/demo/app/pull/"
+        def say(text, branch="topic"):
+            self.append(row, dict(type="assistant", gitBranch=branch, message=dict(content=text)))
+
+        self.append(row, dict(type="user", message=dict(content="PR: " + url + "1")))
+        say("See unrelated PR: " + url + "2")
+        say("PR: " + url + "3", "other")
+        say("PR: " + url + "4/commits")
+        self.assertIsNone(session_pr(row, "demo/app", "topic"))
+        say("Created PR: " + url + "5")
+        self.assertEqual(session_pr(row, "Demo/App", "topic"), "5")
+        self.assertIsNone(session_pr(row, "demo/another", "topic"))
+        say("Current PR: " + url + "6")
+        self.assertIsNone(session_pr(row, "demo/app", "topic"))
+        say("PR #5 is not merged")
+        self.assertIsNone(session_pr(row, "demo/app", "topic"))
+        say("Merged PR #5")
+        self.assertEqual(session_pr(row, "demo/app", "topic"), "6")
+        say("Closed PR: " + url + "6")
+        self.assertIsNone(session_pr(row, "demo/app", "topic"))
+
+    def test_session_pr_creation_receipt(self):
+        from agentwatch.insights import session_pr
+        row = self.row("Codex")
+        def record(kind, call_id, **kwargs):
+            self.append(row, dict(type="response_item", payload=dict(type=kind, call_id=call_id, **kwargs)))
+        url = "https://github.com/demo/app/pull/8"
+        record("function_call", "a", name="exec_command", arguments=json.dumps(dict(cmd="gh pr create --fill")))
+        record("function_call_output", "b", output=url)
+        self.assertIsNone(session_pr(row, "demo/app", "topic"))
+        record("function_call_output", "a", output="Process exited with code 0\nOutput:\n" + url)
+        self.assertEqual(session_pr(row, "demo/app", "topic"), "8")
+        record("function_call", "c", name="exec_command",
+               arguments=json.dumps(dict(cmd="gh pr create --head another --fill")))
+        record("function_call_output", "c", output=url.replace("/8", "/9"))
+        record("message", "d", role="assistant", content=[dict(text="Created PR: " + url.replace("/8", "/9"))])
+        self.assertEqual(session_pr(row, "demo/app", "topic"), "8")
+
+    def test_consultation_link_requires_unique_dispatch(self):
+        from agentwatch.sessions import _consultations
+        from agentwatch.projection import project
+
+        owner = self.row("Codex")
+        cwd = str(self.root / "empty-workdir")
+        first = owner._replace(sid="1", cwd=cwd, status="Review", batch=True)
+        second = first._replace(app="Claude")
+        third = first._replace(app="Antigravity", batch=False)
+        peer = first._replace(sid="peer", batch=False)
+        helpers = [first, second, third]
+        self.assertFalse(_consultations([first])[0].helper)
+        split = [r._replace(cwd=f"/tmp/round-local-{name}/empty-workdir")
+                 for r, name in zip(helpers, ("codex", "claude", "gemini"))]
+        self.assertEqual(project(_consultations(split), set(), {}).unlinked, 2)
+        report = f"consult: 3 of 3 agents answered. Files: {self.root}"
+        self.append(owner, dict(type="user", message={"content": report}))
+        rows = _consultations([owner, peer, *helpers])
+        view = project(rows, set(), {})
+        self.assertEqual(view.unlinked, 2)
+        self.assertEqual(set(view.view), {owner, peer, third})
+        self.assertEqual(project(rows, set(), {}, selected_filter="Need Attention").view, [peer, third])
+        self.assertEqual(len(project(rows, set(), {}, query="empty-workdir").view), 4)
+        record = dict(type="response_item", payload=dict(type="custom_tool_call_output",
+                      output=[dict(text=json.dumps(dict(exit_code=0, output=report)))]))
+        self.append(owner, record)
+        rows = _consultations([owner, peer, *helpers])
+        self.assertEqual(project(rows, set(), {}).counts, {owner.identity: 3})
+        self.assertEqual(project(rows, {owner.identity}, {}).view, [peer])
+        other = self.row("Claude")
+        self.append(other, record)
+        self.assertEqual(project(_consultations([owner, other, *helpers]), set(), {}).unlinked, 3)
+        blocked = first._replace(status="Require input")
+        rows = _consultations([owner, blocked, second, third])
+        self.assertEqual(project(rows, set(), {}, selected_filter="Need Attention").view, [rows[1]])
+
     def test_recent_branches_exclude_suggestions(self):
         row = self.row("Codex")
         self.append(row, dict(type="session_meta", payload={"git": {"branch": "main"}}))

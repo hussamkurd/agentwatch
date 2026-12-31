@@ -34,7 +34,8 @@ fn workspace(raw: &str) -> Option<String> {
 
 fn records(path: &Path, cut: f64) -> Result<Vec<Row>> {
     let db = readonly(path)?;
-    let mut query=db.prepare("SELECT conversation_id,title,last_modified_time,workspace_uris,status,killed FROM conversation_summaries WHERE julianday(last_modified_time)>=julianday(?, 'unixepoch')")?;
+    let parent=if db.query_row("select exists(select 1 from pragma_table_info('conversation_summaries') where name='parent_conversation_id')",[],|r|r.get::<_,bool>(0))? {"parent_conversation_id"} else {"NULL"};
+    let mut query=db.prepare(&format!("SELECT conversation_id,title,last_modified_time,workspace_uris,status,killed,{parent} FROM conversation_summaries WHERE julianday(last_modified_time)>=julianday(?, 'unixepoch')"))?;
     let mut rows = query.query([cut])?;
     let mut result = Vec::new();
     while let Some(row) = rows.next()? {
@@ -78,6 +79,9 @@ fn records(path: &Path, cut: f64) -> Result<Vec<Row>> {
             title,
             sid,
             detail: "Antigravity CLI".into(),
+            parent: col(6)
+                .and_then(nonempty)
+                .map(|s| ("Antigravity".into(), s.into())),
             key,
             source,
             ..Row::default()

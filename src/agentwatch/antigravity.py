@@ -1,6 +1,7 @@
 """Read local Google Antigravity CLI conversation summaries."""
 
 import json
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -30,8 +31,10 @@ def _workspace(uris):
 def _records(path, cut, *, immutable=False):
     uri = path.as_uri() + "?mode=ro" + ("&immutable=1" if immutable else "")
     with closing(sqlite3.connect(uri, uri=True, timeout=0.3)) as db:
+        columns = {row[1] for row in db.execute("pragma table_info(conversation_summaries)")}
+        parent = "parent_conversation_id" if "parent_conversation_id" in columns else "NULL"
         return db.execute(
-            """SELECT conversation_id, title, last_modified_time, workspace_uris, status, killed
+            f"""SELECT conversation_id, title, last_modified_time, workspace_uris, status, killed, {parent}
                FROM conversation_summaries WHERE julianday(last_modified_time)
                >= julianday(?, 'unixepoch')""", (cut,)
         ).fetchall()
@@ -69,9 +72,11 @@ def antigravity(now, cut):
             records = _records(path, cut, immutable=True)
         else:
             records = _snapshot(path, wal, (_version(path), _version(wal)), cut // 86400)
-    for sid, title, modified, uris, state, killed in records:
+    for sid, title, modified, uris, state, killed, parent in records:
         try:
             sid = str(uuid.UUID(sid))
+            # Python 3.9 requires three or six fractional digits. SQLite can omit trailing zeros.
+            modified = re.sub(r"(?<=\.)[0-9]{1,9}", lambda m: m[0][:6].ljust(6, "0"), modified)
             stamp = datetime.fromisoformat(modified.replace("Z", "+00:00")).timestamp()
             cwd = _workspace(uris)
             if not cwd or stamp < cut:
@@ -83,6 +88,7 @@ def antigravity(now, cut):
             }.get(state, "Unknown")
             title = clean(title)[:100] or sid[:8]
             yield Row("Antigravity", status, stamp, cwd, title, sid,
-                      "Antigravity CLI", False, *ticket(title, "", cwd, ""))
+                      "Antigravity CLI", False, *ticket(title, "", cwd, ""),
+                      parent=("Antigravity", parent) if isinstance(parent, str) and parent else None)
         except (ValueError, TypeError, AttributeError):
             continue

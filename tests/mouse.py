@@ -109,13 +109,17 @@ try:
     wait_for(lambda: private("capture-pane", "-p", "-t", "%0"), "DEMO-1234")
     private("select-pane", "-t", agent)
     send(b"\x02N")
-    name = shlex.split((root / "attach").read_text())[-1][1:]
+    attach = root / "attach"
+    command = wait_for(lambda: attach.read_text() if attach.exists() else "", "attach-session")
+    name = shlex.split(command)[-1][1:]
     wait_for(lambda: private("capture-pane", "-p", "-t", name + ":"), "NEW WINDOW")
     private("send-keys", "-t", name + ":", "Escape")
     assert not (root / "skill").exists()
     private("select-pane", "-t", agent)
     for x, y in [(6, 3), (25, 3), (8, 1), (5, 16), (8, 25)]:
         click(x, y)
+        assert "Close side pane?" in private("capture-pane", "-p", "-t", "%0")
+        send(b"y")
         assert private("list-panes", "-F", "#{pane_id} #{pane_width} #{pane_active}") == "%0 130 1"
         assert len(log.read_text().splitlines()) == 3
         send(b"\r")
@@ -127,7 +131,7 @@ try:
         send(b"\r")
         assert active() == agent
     private("select-pane", "-t", "%0")
-    send(b"b")
+    send(b"by")
     assert private("list-panes", "-F", "#{pane_id}") == "%0"
     assert agent in private("list-panes", "-s", "-F", "#{pane_id}").splitlines()
     send(b"\r")

@@ -410,12 +410,14 @@ class Panes:
             raise ValueError("Restart agentwatch in tmux to split")
         return tm("display-message", "-p", "-t", self.home, "#{window_active} #{pane_active}") == "1 1"
 
-    def hide_side(self, identity=None):
+    def hide_side(self, identity=None, *, confirm=None):
         if not self.home or not self.opened:
             return False
         visible = tm("list-panes", "-t", self.home, "-F", "#{pane_id}").splitlines()
         for key, pane in self.opened.items():
             if pane in visible and (identity is None or key[:2] == identity):
+                if confirm and not confirm(key[:2]):
+                    return True  # Consume the click even when the user cancels.
                 _close_sidebar(pane)
                 tm("break-pane", "-d", "-s", pane)
                 tm("select-pane", "-t", self.home)
@@ -733,6 +735,11 @@ def mouse_setup():
     # tmux ends a drag with MouseDragEnd rather than MouseUp.
     tm("bind-key", "-n", "MouseDrag1Pane", "if-shell", "-F", "-t", "=",
        "#{||:" + ui + ",#{pane_in_mode}}", "send-keys -M", "copy-mode -M")
+    # Some curses versions cannot report wheel-down. Send one key per tick in diffs.
+    wheel_up = 'if-shell -F "#{||:#{alternate_on},#{pane_in_mode},#{mouse_any_flag}}" { send-keys -M } { copy-mode -e }'
+    for event, key, fallback in (("WheelUpPane", "F6", wheel_up), ("WheelDownPane", "F7", "send-keys -M")):
+        tm("bind-key", "-n", event, "if-shell", "-F", "-t", "=",
+           "#{&&:#{@aw_diff_owner},#{==:#{pane_in_mode},0}}", f"send-keys -t = {key}", fallback)
     # Only the tmux pane ID reaches the shell. Read the URL as data.
     cmd = shlex.join([sys.executable, EXECUTABLE, "--open-pane-link"]) + " #{pane_id}"
 
@@ -774,13 +781,20 @@ def _private_dashboard(hours):
         except BlockingIOError:
             sys.exit("AgentWatch is already open.")
         server = ["tmux", "-T", "hyperlinks", "-L", SERVER, "-f", "/dev/null"]
-        found = subprocess.run(
+        existing = subprocess.run(
             server
             + ["list-panes", "-a", "-f", "#{@aw_home}", "-F", "#{session_id} #{session_attached}"],
             text=True,
             capture_output=True,
             timeout=5,
-        ).stdout.strip()
+        )
+        # Refresh config before the next session inherits a previous launcher's opt-in.
+        if not existing.returncode:
+            settings = tm(*server[1:], "show-options", "-gv", "update-environment")
+            for name in ("XDG_CONFIG_HOME", "AGENTWATCH_DIFF_VIEWER", "SSH_CONNECTION"):
+                if name not in settings.split():
+                    tm(*server[1:], "set-option", "-ag", "update-environment", " " + name)
+        found = existing.stdout.strip()
         if found:
             session, clients = found.split()
             if clients != "0":
@@ -822,7 +836,7 @@ def launch(hours, private_server, dashboard):
         window = tm("display-message", "-p", "-t", home, "#{window_id}")
         for key in ("h", "H"):
             tm("bind-key", key, "select-window", "-t", window, r"\;",
-               "select-pane", "-t", home, r"\;", "send-keys", "-t", home, "b")
+               "select-pane", "-t", home, r"\;", "send-keys", "-t", home, "F8")
         tm("bind-key", "v", "if-shell", "-F", "#{@aw_agent}",
            f"set-option -p @aw_changes_toggle 1 ; send-keys -t {home} F9",
            'if-shell -F "#{||:#{@aw_changes_owner},#{@aw_full_owner}}" "send-keys q"')
@@ -857,7 +871,7 @@ def launch(hours, private_server, dashboard):
             "set-option",
             "-g",
             "status-right",
-            " Ctrl+b then v changes · D delegate · N window · h back · q quit ",
+            " Ctrl+b then v changes · D delegate · N window · h dashboard · q quit ",
         )
     try:
         curses.wrapper(dashboard, hours)

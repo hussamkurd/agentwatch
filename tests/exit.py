@@ -46,9 +46,16 @@ def check(key, park):
         agent = private("display-message", "-p", "#{pane_id}")
         assert agent != home
         if park:
-            os.write(fd, b"\x02h")
-            wait_for(lambda: private("display-message", "-p", "#{pane_id}"), home)
+            private("select-pane", "-t", home)
+            private("send-keys", "-t", home, "b", "y")
+            wait_for(lambda: str(private("list-panes", "-F", "#{pane_id}") == home), "True")
         os.write(fd, key)
+        wait_for(lambda: private("capture-pane", "-p", "-t", home), "Quit AgentWatch?")
+        os.write(fd, b"\r")
+        wait_for(lambda: private("capture-pane", "-p", "-t", home), "All (")
+        assert not marker.exists()
+        os.write(fd, b"qy")
+
         def returned():
             # Keep reading the PTY like a terminal while tmux flushes its final frame.
             console()

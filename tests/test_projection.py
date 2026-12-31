@@ -42,6 +42,44 @@ class ProjectionTest(unittest.TestCase):
         )
         self.other = Row("Claude", "Working", 65, "/tmp/payments", "Review", "1", "")
 
+    def test_subagents_keep_decisions_orphans_and_search_visible(self):
+        child = self.parent._replace(sid="child", parent=self.parent.identity)
+        rows = [self.parent, child]
+        self.assertEqual(project(rows, set(), {}).counts, {self.parent.identity: 1})
+        hidden = {self.parent.identity}
+        self.assertFalse(project(rows, hidden, {}).view)
+        self.assertFalse(project([child], hidden, {}).view)
+        self.assertEqual(project([child], set(), {}).view, [child])
+        self.assertEqual(project(rows, hidden, {}, show_hidden=True).counts[self.parent.identity], 1)
+        self.assertEqual(project(rows, hidden, {}, query="Stock").view, [child])
+        decision = child._replace(status="Require input")
+        self.assertEqual(project([self.parent, decision], hidden, {}).view, [decision])
+        self.assertEqual(len(project(rows, set(), {}, query="Stock").view), 2)
+        self.assertEqual(project(rows, set(), {}, selected_filter="Need Attention").view, [self.parent])
+        queue = dict(selected_filter="Need Attention", query="Stock")
+        self.assertEqual(project(rows, set(), {}, **queue).view, [self.parent])
+        self.assertEqual(project([self.parent, decision], set(), {}, **queue).view, [decision, self.parent])
+        rows[0] = self.parent._replace(parent=child.identity)
+        self.assertEqual(len(project(rows, set(), {}).view), 2)
+        rows = [self.parent, child._replace(status="Require input")]
+        self.assertEqual(project(rows, set(), {}).view, rows[::-1])
+
+    def test_antigravity_parent_with_short_fractional_timestamp(self):
+        from agentwatch import antigravity
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(antigravity, "GM", Path(tmp)):
+            path = Path(tmp) / "antigravity-cli/conversation_summaries.db"
+            path.parent.mkdir()
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("""create table conversation_summaries
+                    (conversation_id,title,last_modified_time,workspace_uris,status,killed,parent_conversation_id)""")
+                db.execute("insert into conversation_summaries values(?,?,?,?,?,?,?)",
+                           ("12345678-1234-1234-1234-123456789012", "Helper", "2026-01-01 12:00:00.12345+00:00",
+                            '["file:///tmp/test"]', "CASCADE_RUN_STATUS_IDLE", 0, "parent"))
+                db.commit()
+            child, = antigravity.antigravity(0, 0)
+            self.assertEqual(child.parent, ("Antigravity", "parent"))
+
     def test_archive_through_hidden_job_and_undo(self):
         grand = self.job._replace(sid="grand", parent=self.job.identity)
         parent = self.parent._replace(parent=grand.identity)
@@ -53,9 +91,10 @@ class ProjectionTest(unittest.TestCase):
         dashboard.view = [parent]
         with tempfile.TemporaryDirectory() as root, patch.object(state, "STATE", Path(root) / "db"):
             state.change_hidden([self.job.identity], True)
-            dashboard.visibility(ord("x"))
+            with patch("agentwatch.dashboard.confirm_action", return_value=True):
+                dashboard.visibility(None, ord("x"))
             self.assertEqual(state.hidden_sessions(), {parent.identity, self.job.identity, grand.identity})
-            dashboard.visibility(ord("u"))
+            dashboard.visibility(None, ord("u"))
             self.assertEqual(state.hidden_sessions(), {self.job.identity})
             self.assertEqual(dashboard.selected, parent.identity)
 

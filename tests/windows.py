@@ -105,7 +105,7 @@ fi''')
     assert tmux("display-message", "-p", "#{pane_id}") == pane
     assert "draft" in screen(pane)
 
-    for keys, agent in [((), "claude"), (("Tab", "Tab"), "opencode")]:
+    for keys, agent in [((), "claude"), (("@op", "Tab"), "opencode")]:
         before = attach()
         press("N")
         assert attach() != before, "N did not request a new Terminal window immediately"
@@ -114,7 +114,16 @@ fi''')
         tmux("send-keys", "-t", new_target, *keys, "Enter")
         wait_for(log.read_text, "claude --session-id" if agent == "claude" else "/opencode \n")
 
-    assert "OpenCode" in press("n")
+    assert "@ agent" in press("n")
+    assert "No matching agents" in press("@none", "Enter")
+    assert "[Codex]" in press("C-u", "@c", "Down", "Enter")
+    assert "[Antigravity]" in press("@agy", "Tab")
+    assert "[Codex]" in press("@CO", "Tab")
+    assert "Find or path" in press(str(root / "missing/child"), "Enter")
+    (root / "project Z").mkdir()
+    options = press("C-u", "~/proj")
+    assert options.index("project $ with spaces") < options.index("project Z"), options
+    assert "project Z/▏" in press("Down", "Tab")
     press("Escape")
     independent = press("M", "Left")
     assert "[OpenCode]" in independent and "Find or path" in independent, independent
@@ -181,7 +190,7 @@ fi''')
             json.dumps(dict(data, cwd=str(project), title=project.name))
         )
     press("a", "f")
-    press("X")
+    press("X", "y")
     hidden = press("H")
     assert "hidproj-1" in hidden and "hidproj-2" in hidden, hidden
     press("N")

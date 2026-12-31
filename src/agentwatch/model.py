@@ -24,6 +24,8 @@ class Row(NamedTuple):
     parent: Optional[tuple] = None
     branches: tuple = ()
     preview: str = ""
+    batch: bool = False
+    helper: bool = False
 
     @property
     def identity(self):

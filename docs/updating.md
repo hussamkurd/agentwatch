@@ -1,6 +1,6 @@
 # Updates, rollback and publishing
 
-Use `agentwatch --version` and `command -v agentwatch` to identify the runtime and launch path. Older builds may lack the version flag. AgentWatch 2.0.0 recommends Rust. The existing `sh update.sh` command updates **only the Python fallback**.
+Use `agentwatch --version` and `command -v agentwatch` to identify the runtime and launch path. Older builds may lack the version flag. AgentWatch 2.5.0 recommends Rust. The existing `sh update.sh` command updates **only the Python fallback**.
 
 ## Update the native build
 

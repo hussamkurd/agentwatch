@@ -23,19 +23,28 @@ class Insight(NamedTuple):
 
 
 def _records(path, size, limit):
+    # Read the whole snapshot, bounding each JSON record independently.
     with path.open("rb") as stream:
-        stream.seek(max(0, size - limit))
-        raw = stream.read(limit)
-    if size > limit:
-        raw = raw.partition(b"\n")[2]
-    for line in raw.splitlines():
-        try:
-            event = json.loads(line)
-        except (ValueError, RecursionError):
-            continue
-        if not isinstance(event, dict) or event.get("isSidechain"):
-            continue
-        yield event
+        if size > limit:
+            stream.seek(size - limit)
+            size = limit - len(stream.readline(limit))
+        limit = 8 * 1024 * 1024
+        while size:
+            line = stream.readline(min(size, limit))
+            if not line:
+                break
+            size -= len(line)
+            if not line.endswith(b"\n") and size:
+                while size and line and not line.endswith(b"\n"):
+                    line = stream.readline(min(size, limit))
+                    size -= len(line)
+                continue
+            try:
+                event = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(event, dict) and not event.get("isSidechain"):
+                yield event
 
 
 def _read(row, reader, default, *args):
@@ -280,35 +289,159 @@ def usage_lines(rows):
     return lines
 
 
-def edited_files(row):
+def session_edits(row):
+    return session_evidence(row)[:3]
+
+
+_PR_URL = re.compile(r"(?i)https://github\.com/([a-z0-9_.-]+/[a-z0-9_.-]+)/pull/([1-9][0-9]{0,9})(?:[\s)\]>]|$)")
+_PR_LABEL = re.compile(r"(?i)^(?:[-•] )?(?:(?:I )?(?:created|opened|current|submitted|updated) (?:a |the )?)?\[?(?:PR|pull request)(?: #?[0-9]+)?(?: (?:created|opened|updated))?[: ·\-\](]*$")
+_PR_END = re.compile(r"(?i)^(?:[-•] )?(?:(?:I |We )?(?:merged|closed)\b|(?:PR|pull request) #\d+ (?:is |was |has been )?(?:merged|closed)\b)")
+_PR_ID = re.compile(r"(?i)\b(?:PR|pull request) #([1-9][0-9]{0,9})\b")
+
+
+def _record_pr(event, app, creates, pulls):
+    branch = event.get("gitBranch", "")
+    if not isinstance(branch, str):
+        return
+    kind = event.get("type")
+    if app == "Codex":
+        if kind != "response_item":
+            return
+        parts = [event.get("payload")]
+    else:
+        parts = event.get("message", {}).get("content", [])
+        if isinstance(parts, str):
+            parts = [dict(type="text", text=parts)]
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        tag = part.get("type")
+        receipt = False
+        if (tag == "tool_use" and kind == "assistant") or (tag == "function_call" and app == "Codex"):
+            cmd = part.get("input", part.get("arguments"))
+            if isinstance(cmd, str):
+                try:
+                    cmd = json.loads(cmd)
+                except (ValueError, RecursionError):
+                    continue
+            call = part.get("call_id", part.get("id"))
+            if isinstance(cmd, dict) and isinstance(call, str) and call:
+                command = cmd.get("command", cmd.get("cmd"))
+                if isinstance(command, str) and re.match(r"^gh\s+pr\s+create\b", command.strip()):
+                    head = re.search(r"\s(?:--head|-H)[=\s]+([^\s]+)", command)
+                    creates[call] = head[1].strip("\"'") if head else branch
+            continue
+        if tag in ("tool_result", "function_call_output"):
+            call = part.get("call_id", part.get("tool_use_id"))
+            if not isinstance(call, str) or call not in creates:
+                continue
+            branch = creates.pop(call) or branch
+            content = _text(part.get("output", part.get("content")))
+            if part.get("is_error") or re.search(r"exited with code [1-9]", content):
+                continue
+            receipt = True
+        elif kind == "assistant" and tag == "text":
+            content = _text(part.get("text"))
+        elif app == "Codex" and tag == "message" and part.get("role") == "assistant":
+            content = _text(part.get("content"))
+        else:
+            continue
+        for line in content.splitlines():
+            line = line.strip().replace("*", "")
+            links = list(_PR_URL.finditer(line))
+            if _PR_END.search(line):
+                if links:
+                    gone = {(link[1].lower(), link[2]) for link in links}
+                    pulls.difference_update({p for p in pulls if p[:2] in gone})
+                elif number := _PR_ID.search(line):
+                    pulls.difference_update({p for p in pulls if p[1] == number[1]})
+            elif links:
+                prefix = line[:links[0].start()]
+                if (receipt and not prefix) or _PR_LABEL.fullmatch(prefix):
+                    pulls.update((link[1].lower(), link[2], branch) for link in links)
+
+
+def session_pr(row, repo, branch):
+    numbers, conflicts = set(), set()
+    for project, number, ref in _session_evidence(row)[5]:
+        if project == repo.lower():
+            (conflicts if ref and ref != branch else numbers).add(number)
+    numbers.difference_update(conflicts)
+    return next(iter(numbers)) if len(numbers) == 1 else None
+
+
+def session_evidence(row):
+    return _session_evidence(row)[:5]
+
+
+def _session_evidence(row):
+    empty = (set(), None, False, None, None, set())
     if row.app not in ("Claude", "Codex"):
-        return set()
-    return _read(row, _edits, set(), Path(row.cwd))
+        return empty
+    return _read(row, _edits, empty, Path(row.cwd))
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=8)
 def _edits(path, app, size, inode, modified, cwd):
     paths, calls = set(), {}
-    for e in _records(path, size, 2_000_000):
+    model, busy = None, False
+    base = since = None
+    creates, pulls = {}, set()
+    for e in _records(path, size, size):
+        before = len(paths)
         try:
+            _record_pr(e, app, creates, pulls)
+            kind = e.get("type")
+            if (app, kind) in (("Claude", "assistant"), ("Codex", "turn_context")):
+                record = e.get("message" if app == "Claude" else "payload", {})
+                name = record.get("model")
+                if isinstance(name, str) and name and name != "<synthetic>":
+                    model = name
+                if app == "Claude" and record.get("stop_reason") in (
+                        "end_turn", "tool_use", "stop_sequence", "max_tokens"):
+                    busy = record["stop_reason"] == "tool_use"
             if app == "Codex":
+                if kind == "session_meta" and not base:
+                    base = e["payload"]["git"]["commit_hash"]
+                if kind != "event_msg":
+                    continue
                 p = e.get("payload", {})
-                if (e.get("type") == "event_msg" and p.get("type") == "patch_apply_end"
-                        and p.get("success") is True):
+                if p.get("type") in ("task_started", "turn_started"):
+                    busy = True
+                if p.get("type") in ("task_complete", "turn_complete", "task_aborted", "turn_aborted", "turn_failed"):
+                    busy = False
+                if p.get("type") == "patch_apply_end" and p.get("success") is True:
                     for name, change in p["changes"].items():
                         paths.add(cwd / name)
                         if change.get("move_path"):
                             paths.add(cwd / change["move_path"])
                 continue
+            if kind == "system" and e.get("subtype") == "turn_duration":
+                busy = False
             for part in e["message"]["content"]:
                 if (e["type"] == "assistant" and part["type"] == "tool_use"
                         and part["name"] in ("Edit", "Write", "MultiEdit")):
                     calls[part["id"]] = cwd / part["input"]["file_path"]
                 if e["type"] == "user" and part["type"] == "tool_result":
                     name = calls.pop(part["tool_use_id"], None)
-                    if (name and part.get("is_error") is False
+                    result = e.get("toolUseResult")
+                    confirmed = (isinstance(result, dict) and isinstance(result.get("filePath"), str)
+                                 and cwd / result["filePath"] == name
+                                 and (isinstance(result.get("structuredPatch"), list)
+                                      or result.get("type") == "create"))
+                    if (name and (part.get("is_error") is False or ("is_error" not in part and confirmed))
                             and part.get("status") in (None, "success")):
                         paths.add(name)
         except (KeyError, TypeError, AttributeError):
             continue
-    return paths
+        finally:
+            if not before and paths:
+                try:
+                    stamp = datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00"))
+                    if stamp.tzinfo:
+                        since = int(stamp.timestamp())
+                except (KeyError, TypeError, ValueError, AttributeError, OverflowError, OSError):
+                    pass
+    if not model or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", model):
+        model = None
+    return paths, model, busy, base, since, pulls

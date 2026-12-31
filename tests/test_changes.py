@@ -96,6 +96,25 @@ class ChangesTest(unittest.TestCase):
         self.assertIn("-old", patch(self.row, deleted))
         self.assertEqual(patch(self.row, added), "+new\n")
 
+    def test_patch_rejects_children_of_a_replaced_file(self):
+        path = self.repo / "settings"
+        path.write_text("original\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "first")
+        self.git("remote", "add", "origin", "https://example.invalid/test")
+        self.git("update-ref", "refs/remotes/origin/work", "HEAD")
+        path.unlink()
+        path.mkdir()
+        (path / ".env.test").write_text("private fixture\n")
+        self.git("add", "-f", "settings/.env.test")
+        for committed in (False, True):
+            if committed:
+                self.git("commit", "-m", "replacement")
+            selected = next(f for f in changes(self.row).files if f.path == "settings")
+            self.assertEqual(bool(selected.revision), committed)
+            with self.assertRaisesRegex(ValueError, "selected file"):
+                patch(self.row, selected)
+
     def test_conflict_remains_selectable(self):
         name = self.repo / "conflict"
         name.write_text("base\n")
@@ -113,3 +132,43 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(conflict.status, "UU")
         self.assertIsNone(conflict.added)
         self.assertIn("<<<<<<<", patch(self.row, conflict))
+
+    def test_pushed_edits_from_earlier_turns(self):
+        selected = self.repo / "selected"
+        selected.write_text("before\n")
+        self.git("add", ".")
+        subprocess.run(["/usr/bin/git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+                        "commit", "-m", "base"], cwd=self.repo, capture_output=True, check=True,
+                       env={"HOME": str(self.root), "GIT_COMMITTER_DATE": "2022-01-01T00:00:00Z"})
+        self.git("remote", "add", "origin", "git@github.com:sample/review.git")
+        self.log.write_text("\n".join(map(json.dumps, [
+            dict(type="assistant", message=dict(model="claude-test", content=[
+                dict(type="tool_use", name="Edit", id="a", input=dict(file_path="selected"))])),
+            dict(type="user", timestamp="2023-01-01T00:00:00Z", message=dict(content=[
+                dict(type="tool_result", tool_use_id="a", is_error=False)])),
+            dict(type="system", text="x" * 2_100_000),
+        ])))
+        selected.write_text("committed\n")
+        (self.repo / "other").write_text("unrelated\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "commit both")
+        self.git("update-ref", "refs/remotes/origin/work", "HEAD")
+        session, = changes(self.row).files
+        self.assertTrue(session.touched)
+        self.assertEqual((session.path, session.scope), ("selected", "Committed · session"))
+        self.assertIn("+committed", patch(self.row, session))
+        selected.write_text("local\n")
+        dirty, committed = changes(self.row).files
+        self.assertEqual(committed, session)
+        self.assertIn("+local", patch(self.row, dirty))
+        self.assertNotIn("+local", patch(self.row, committed))
+
+    def test_origin_identity_rejects_credentials_and_multiple_urls(self):
+        from agentwatch.gitinfo import github_repo
+        self.git("commit", "--allow-empty", "-m", "base")
+        self.git("remote", "add", "origin", "https://user@github.com/sample/review")
+        self.assertIsNone(github_repo(self.repo))
+        self.git("remote", "set-url", "origin", "https://github.com/sample/review.git")
+        self.assertEqual(github_repo(self.repo), "sample/review")
+        self.git("remote", "set-url", "--add", "origin", "git@github.com:sample/different")
+        self.assertIsNone(github_repo(self.repo))

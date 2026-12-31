@@ -36,7 +36,7 @@ class Alerts:
             key = row.identity
             if row.status == "Require input" or reasons.get(key):
                 state = "needs attention"
-            elif row.status in ("Review", "Done"):
+            elif row.status in ("Review", "Done") and (row.mini or not (row.helper or row.parent)):
                 state = "finished"
             else:
                 state = ""

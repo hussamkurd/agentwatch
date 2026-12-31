@@ -61,6 +61,17 @@ fn footer(r: &Row, info: &Insight, git: &mut Git, width: usize) -> Vec<String> {
         .map(|s| clean(&s).replace("#[", "＃["))
         .collect()
 }
+fn confirm_action(t: &mut Screen, title: &str, detail: &str, action: &str) -> Result<bool> {
+    Ok(ui::choose(
+        t,
+        title,
+        detail,
+        &["Cancel".into(), action.into()],
+        &['n', 'y'],
+        0,
+    )? == Some(1))
+}
+
 impl Dashboard {
     fn refresh(&mut self) {
         let (mut rows, mut errors) = providers::scan(self.hours);
@@ -141,11 +152,13 @@ impl Dashboard {
  let small=w<54;
  let tab=if self.filter.hidden{"Hidden"}else{FILTERS[self.filter.tab]};
  let mut label=format!("{tab} ({})",v.rows.len());
+ if v.unlinked>0 && tab!=ATTENTION {label.push_str(&format!(" · {} unlinked helpers",v.unlinked));}
  if tab==ATTENTION{let auto=if self.auto{"on"}else{"off"};label=if small{format!("T Auto {auto} · Attention {}",v.rows.len())}else{format!("{label} · T Auto {auto}")}}
  if self.two{label.push_str(" · 2 windows")}
  let scope=if self.filter.query.is_empty(){MODES[self.filter.mode].into()}else{format!("/{}",self.filter.query)};
  let mut header=if small{format!("AW · {label}  {scope}")}else{format!("AGENTWATCH   {label}   {scope} · {}h   |   alerts {}",self.hours,if self.state.alerts{"on"}else{"off"})};
- let counts=["Claude","Codex","OpenCode","Antigravity"].map(|app|format!("{} {app}",self.rows.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
+ let totals=if self.filter.tab==0 && self.filter.query.trim().is_empty(){&v.rows}else{&self.rows};
+ let counts=["Claude","Codex","OpenCode","Antigravity"].map(|app|format!("{} {app}",totals.iter().filter(|r|r.app==app&&self.state.hidden.contains(&r.id())==self.filter.hidden).count())).join("  ");
  for extra in ["t attention","m actions",&counts,"/ search","G group","U usage","? help"]{if header.chars().count()+extra.len()+3<w{header.push_str("   ");header.push_str(extra)}}
  put(f,0,header,title());
  let count=h-7;
@@ -164,6 +177,7 @@ impl Dashboard {
  let r=&v.rows[i];let id=r.id();let info=&self.details[&id];
  let mut d=r.clone();d.title=self.state.aliases.get(&id).cloned().unwrap_or_else(||short_title(r));
  if r.mini&&!d.title.starts_with("Mini ·"){d.title.insert_str(0,"Mini · ")}
+ if let Some(n)=v.counts.get(&id){d.title.insert_str(0,&format!("[{n}] "))}
  if self.panes.is_live(r){d.title.insert_str(0,"● ")}
  d.work=if small{String::new()}else if let Some(reason)=self.reasons.get(&id){reason.clone()}else if !r.work.is_empty(){r.work.clone()}else if r.status=="Working"&&!info.activity.is_empty(){info.activity.clone()}else if r.mini||self.filter.mode!=0{r.status.clone()}else{String::new()};
  let lead=if i==self.pos{"› "}else if v.children.contains(&id){"└ "}else{"  "};
@@ -198,34 +212,60 @@ impl Dashboard {
  })?;
         Ok(hits)
     }
-    fn visibility(&mut self, k: char, v: &View) -> Result<()> {
+    fn close_side(&self, t: &mut Screen, identity: Option<&Id>) -> Result<bool> {
+        self.panes.hide_side_if(identity, |target| {
+            let detail = self
+                .rows
+                .iter()
+                .find(|r| r.id() == *target)
+                .map(task)
+                .unwrap_or_else(|| format!("{} · {}", target.0, target.1));
+            confirm_action(
+                t,
+                "Close side pane?",
+                &detail,
+                "Close pane and keep agent running",
+            )
+        })
+    }
+    fn visibility(&mut self, t: &mut Screen, k: char, v: &View) -> Result<()> {
         let undo = k == 'u';
-        let (keys, hide) = if undo {
+        let (keys, hide, target) = if undo {
             let Some(last) = self.history.last() else {
                 self.notice = "Nothing to undo".into();
                 return Ok(());
             };
-            last.clone()
+            (last.0.clone(), last.1, "Undo the last restore".to_owned())
         } else {
             let Some(row) = v.rows.get(self.pos) else {
                 return Ok(());
             };
+            let mut target = format!("{} · {}", row.app, task(row));
             let keys = if k == 'X' {
-                let range = v
+                let (heading, range) = v
                     .sections
                     .iter()
                     .find(|(_, range)| range.contains(&self.pos))
-                    .unwrap()
-                    .1
-                    .clone();
-                v.rows[range].iter().map(Row::id).collect()
+                    .unwrap();
+                target = format!("Section · {heading}");
+                v.rows[range.clone()].iter().map(Row::id).collect()
             } else if self.filter.hidden {
                 vec![row.id()]
             } else {
                 projection::archive(&self.rows, &self.state.hidden, row.id())
             };
-            (keys, !self.filter.hidden)
+            (keys, !self.filter.hidden, target)
         };
+        if hide {
+            let title = format!(
+                "Hide {} session{}?",
+                keys.len(),
+                if keys.len() == 1 { "" } else { "s" }
+            );
+            if !confirm_action(t, &title, &target, "Hide from dashboard")? {
+                return Ok(());
+            }
+        }
         self.state.change_hidden(&keys, hide)?;
         self.notice = format!(
             "{} {}{}",
@@ -634,7 +674,7 @@ impl Dashboard {
                     self.notice = "x restore · X section · H back".into()
                 }
             }
-            K::Char(c @ ('x' | 'X' | 'u')) => self.visibility(c, v)?,
+            K::Char(c @ ('x' | 'X' | 'u')) => self.visibility(t, c, v)?,
             K::F(11 | 12) => {
                 let source = self.panes.active_source(&self.rows, row)?;
                 if k == K::F(12) {
@@ -644,9 +684,18 @@ impl Dashboard {
                 }
             }
             K::Char(c @ ('n' | 'N' | 'D' | 'M')) => self.create(t, c, row)?,
+            K::F(8) => {
+                self.auto = false;
+                self.following = None;
+                self.panes.hide_side(None)?;
+                if !self.panes.focus_host() {
+                    self.notice =
+                        "Select the AgentWatch dashboard window to finish returning".into();
+                }
+            }
             K::Char('f') | K::F(9) => self.next = Instant::now(),
             K::Char('b') => {
-                self.panes.hide_side(None)?;
+                self.close_side(t, None)?;
             }
             _ => {
                 if let Some(r) = row {
@@ -757,7 +806,7 @@ pub fn run(hours: u64) -> Result<()> {
                 let hit = hits.get(&y).copied();
                 if !app.two {
                     let id = hit.map(|i| view.rows[i].id());
-                    match app.panes.hide_side(id.as_ref()) {
+                    match app.close_side(t, id.as_ref()) {
                         Ok(true) => continue,
                         Err(e) => {
                             app.notice = e.to_string();
@@ -776,7 +825,18 @@ pub fn run(hours: u64) -> Result<()> {
                 }
             }
             if k == K::Char('q') || (k == K::Esc && app.filter.query.is_empty()) {
-                return Ok(());
+                let count = app.panes.open_count();
+                if count == 0
+                    || confirm_action(
+                        t,
+                        "Quit AgentWatch?",
+                        &format!("Keep {count} agent pane(s) running"),
+                        "Quit dashboard",
+                    )?
+                {
+                    return Ok(());
+                }
+                continue;
             }
             if let Err(e) = app.handle(t, k, &view) {
                 app.auto = false;

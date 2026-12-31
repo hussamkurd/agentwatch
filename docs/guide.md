@@ -1,4 +1,4 @@
-# AgentWatch 2.0.0 user guide
+# AgentWatch 2.5.0 user guide
 
 [Overview](../README.md) · [Shortcut index](shortcuts.md#index) · [Mac, Windows and Linux keyboards](shortcuts.md#1-platform-and-keyboard) · [Install](#build-and-run) · [Walkthrough](#review-a-codex-task) · [Remote access](#access-and-storage) · [Troubleshooting](#troubleshooting)
 
@@ -16,7 +16,7 @@ cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust
 ./rust/target/release/agentwatch
 ```
 
-Expect `agentwatch 2.0.0 (Rust)`. Keep the executable in place while the dashboard runs. It starts itself again for agent windows, links and remote jobs. For a one-time report, add `--once --hours 48`. Use `--hours 48` alone for a longer interactive window. The default is 24 hours.
+Expect `agentwatch 2.5.0 (Rust)`. Keep the executable in place while the dashboard runs. It starts itself again for agent windows, links and remote jobs. For a one-time report, add `--once --hours 48`. Use `--hours 48` alone for a longer interactive window. The default is 24 hours.
 
 ### Optional shell installation
 
@@ -61,24 +61,56 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a rea
 
 Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Delegated jobs and projects outside Git have no sidebar.
 
-**Click a file** to open a read-only diff in its own tmux window. For keyboard control, press **Ctrl+B** then **→** to focus the sidebar. Use **↑** or **↓** and **Enter**. Scroll the patch with the arrows or page keys. Use **←** and **→** for long lines. **q** or **Esc** closes the patch. From the full-width list, press **q** again to return to the conversation.
+**Click a file** to open a separate Mac window while the agent stays visible. To use the keyboard, focus Changes with **Ctrl+B** then **→**, select a file with **↑** or **↓** and press **Enter**. The window shows the patch with context lines. A green **+** marks added lines and a red **−** marks removed lines. Code uses lightweight syntax highlighting. Scroll with the wheel or trackpad, select text and press **Cmd+C** to copy. Close with the red window button, **Cmd+W**, **q** or **Esc**.
+
+The desktop viewer uses Swift from the Xcode command line tools. Over SSH or when Swift cannot launch, AgentWatch uses a tmux window. To request this view, launch with `AGENTWATCH_DIFF_VIEWER=terminal`. In AgentWatch’s private tmux, each wheel tick moves three lines. Arrows move two lines, **j** or **k** moves one and **←** or **→** pans horizontally.
 
 | Indicator | How to read it |
 | --- | --- |
 | **CHANGES** | The branch currently checked out. A different branch recorded in the conversation appears under **Session**. |
 | **Origin (cached)** | Compares commits with the last locally recorded `origin/<branch>`. Ahead means local commits, behind means origin has additional commits, and diverged means both have commits. A match can still have uncommitted edits. A missing reference leaves push status unknown. AgentWatch never fetches or pushes. |
 | **W** | Working changes. Counts add the staged and unstaged edits, even when an edit reverses an earlier one. Open the diff to see each step. |
-| **C** | Locally committed changes since the common ancestor with the cached origin branch. A file can appear in both groups. |
-| **★** | The last 2 MB of the session log contain a successful Claude edit or Codex patch for this file. Other agents may have changed the same file. An unmarked file has no confirmed edit in the available records. |
+| **C** | Starred commits show the net change to confirmed session paths, even after a push. Other commits compare with cached origin. A file can have separate committed and working patches. |
+| **★** | The session log contains a successful Claude edit or Codex patch for this file. Other agents may have changed the same file. An unmarked file has no confirmed edit in the available records. |
 | **+ / −** | Each group lists the largest changes first by total lines added and removed. Green means fewer than 10 lines, yellow means 10–99 and red means at least 100. A question mark means the count is unavailable. |
 
 Patches describe the shared checkout or the indicated commit range. A preview may be unavailable for a binary file, a link, an oversized file or a selection that changed before it opened.
+
+### Review a conversation and its pull request
+
+AgentWatch checks the conversation for successful file edits. It compares committed files with the recorded starting commit, or with the first-parent commit before the first confirmed write when a timestamp is available. Git must verify the baseline as an ancestor. Shell commands without recorded writes can leave files unattributed. Other people’s changes to a confirmed path can appear in its diff. If history is unavailable the sidebar says so. Individual log entries larger than 8 MiB are skipped.
+
+A **recorded PR** comes from a creation result or explicit PR announcement in this conversation. The local GitHub origin must match. A conflicting branch, multiple candidates or a recorded closure can suppress the link. AgentWatch never queries GitHub for status. A recorded PR may have closed since the last message.
+
+- **Explain change** or **e** in Changes reruns the overview for eligible session edits. It works with or without a PR. The first line asks what to check before merging and names the priority file. The fraction shows how many confirmed patches were included. Review skipped patches separately. A file with both committed and working changes counts once in the file count and twice in patch coverage. Existing cached summaries keep their wording until refreshed.
+- **Review & merge** or **Shift+M** asks before opening the recorded link. Confirm with **y**. Review the current base, head and checks on GitHub. Only GitHub performs a merge you choose there.
+
+### Explain an open file
+
+The sidebar uses the session’s recorded model. Claude sessions use Claude Code and Codex sessions use Codex. The CLI receives a separate, tool-free request containing only the explanation instructions and eligible patches. It never resumes the conversation. An unknown model or unsupported agent leaves the viewer local. Automatic explanations only include **★** entries. If there are no confirmed edits, a local Git overview counts checkout and committed entries without sending a request. AgentWatch never switches providers on failure.
+
+**Overview** keeps the last summary visible while the agent works. After a turn completes, AgentWatch checks the actual patches and requests a new summary only when the evidence changes. Reopening the same sidebar or editing unrelated files reuses the saved result. Click the **Overview** heading or press **r** in Changes to rerun it manually. In the dashboard, **r** still controls remote access.
+
+**Explain file** is optional. Opening a file displays its code. Click the button or press **e** in a terminal patch for a one-file explanation. Closing the viewer cancels a pending request. This explicit action can send an unmarked file’s patch to the session provider even when the author is unknown. The same size and secret checks apply.
+
+Sign in to the corresponding CLI and set one value in `~/.config/agentwatch/explain-change`. An absolute `XDG_CONFIG_HOME` replaces `~/.config`.
+
+| Setting | Behavior |
+| --- | --- |
+| `off` or missing | Local viewing only |
+| `session` | Manual file explanations for Claude and Codex |
+| `session-overview` | Also summarize completed changes automatically |
+| `codex` or `codex-overview` | Legacy equivalents restricted to Codex sessions |
+
+The overview shows how many session entries it included. It checks up to 24 candidate entries, with a five-second collection budget and a 64 KiB patch limit. AgentWatch stores the last overview and a change fingerprint in `$XDG_STATE_HOME/agentwatch/overviews` (normally `~/.local/state/agentwatch/overviews`). The cache contains no raw patch or transcript. Its summary can mention code and filenames. If a request fails, use **r** to retry.
+
+**Privacy.** This setting applies across projects. A star identifies a file the session edited. Git can include edits made by others in that same file. Patches may include staged and unstaged edits, local commits or the entire contents of new files. Common secret paths, likely credentials and oversized patches are skipped. Filters can miss secrets. Use `off` for material that must stay local.
 
 ### Need Attention
 
 Press **t** or cycle with **Tab** to see decisions and unread replies together. Each session appears once. Decisions come first, including blocked tools and failed turns. Hidden sessions stay out. Use **/** to narrow the queue, **Space** to preview and **Enter** to open the selected session.
 
-**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the current layout. Respond there, then return with **Ctrl+B**, then **h**. Auto waits until the request clears and the dashboard has focus before opening the next session. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
+**T** turns Auto on or off in this tab. Auto starts off. When enabled, it opens the selected session in the current layout. Respond there, then return with **Ctrl+B**, then **h**. Returning with this shortcut turns Auto off so the list keeps focus. Press **T** to resume. Returning alone leaves a pending request in the queue. For a finished reply, return and press **d** to mark that revision reviewed.
 
 Auto waits when the queue is empty. It never types or approves a request. Switch it off with **T** to choose manually. Searching, leaving the tab or a failed open also turns it off.
 
@@ -109,6 +141,8 @@ Press **a** to include all providers. Press **/**, type `SHOP-28` and press **En
 Clear the query with **/**, **Ctrl+U**, **Enter**. Use **G** to group by project when reviewing work across repositories. Press **q** from the list to leave.
 
 ## Find the next session
+
+In All and provider tabs, **[3]** beside a session title means three linked subagents are folded into that row. Subagents created after you hide a session stay folded under it in Hidden. Passive helper completions stay out of Need Attention and Auto. Search can still find individual helpers. Sessions awaiting input stay visible. The unlinked count covers verified consultation batches without a unique recorded parent. A shared folder or title alone never groups sessions.
 
 Press **m** for actions on the highlighted row or **?** for help. Use the arrow keys and Enter in the menu, or press a listed shortcut. Escape cancels.
 
@@ -151,7 +185,9 @@ To watch the list on one screen and work on another, highlight a session and pre
 
 AgentWatch moves only the newly opened Terminal window. The list stays in place and continues refreshing. With one display or a disconnected target, the session opens in a regular window. macOS may adjust window bounds to fit the menu bar, Dock and Terminal character grid. Use extended displays to see different content on each screen. Screen names and positions are read from macOS on demand and never saved in the project.
 
-Claude is selected first. Use Tab or the left and right arrows to change agent. Search by typing, or enter a folder path. Use the up and down arrows and press Enter to confirm. Escape cancels. Allow macOS Terminal automation when prompted if you want standalone windows.
+The **n** and **Shift+N** pickers start with Claude. Type `@` and part of a name, such as `@co` for Codex or `@agy` for Antigravity. Use **↑** or **↓** and accept with **Tab** or **Enter**. You can still cycle agents with **←** or **→**, or **Tab** in an empty field.
+
+Type a project name to filter known folders. Start a path with `/`, `~/`, `./` or `../` to see matching folders. Select a folder and press **Tab** to complete it. Press **Enter** to start in the selected folder or **Esc** to cancel. Allow macOS Terminal automation when prompted if you want standalone windows.
 
 To move the active side pane to a display, press **Ctrl+B**, release, then **Shift+O**. From the list use **Shift+O** directly. When typing in the agent pane, press **Ctrl+B**, release, then **Shift+N** for a new window or **Shift+D** for delegation. Ordinary letters stay in your prompt. Click the open session’s row or empty sidebar space or press Ctrl+B then h to return to the full list. Closing a standalone Terminal window detaches its tmux client. Exiting the agent ends the process. AgentWatch sets its bindings only when it creates a private tmux server. In an existing tmux session, use its pane navigation to focus the dashboard first.
 
@@ -166,6 +202,8 @@ Launch outside tmux to use AgentWatch’s private `agentwatch-live` server. Only
 Only tagged panes on the private server can be recovered. An older untagged server, an external tmux server or a process that has exited cannot be matched this way. New Codex and Antigravity agents assign their own conversation IDs. A live pane without a confirmed ID may appear separately from the saved thread. Use the live row to return to its terminal and the saved thread to delegate its original task.
 
 ## Review and organize
+
+Hiding a tree or section, closing a side pane and quitting with live sessions open a confirmation. **Enter** defaults to Cancel. Use **y** to proceed or **Esc** to cancel. Returning to the list with **Ctrl+B** then **h** preserves running agents, raises the dashboard in Apple Terminal and pauses Auto. In other terminals you may need to raise the dashboard window yourself.
 
 - Use arrows or j/k to move, Tab to filter, and a/c/l/P/i for all, Codex, Claude, OpenCode or Antigravity CLI. Use f to refresh and q to quit.
 - ★ marks recent interactions within the selected time window, 24 hours by default. Token counts are cumulative when available and include cached input. Recorded pending checks and nested agents keep parents active. Missing completion records can leave stale activity.
