@@ -406,7 +406,7 @@ pub struct Change {
 impl Change {
     fn review_priority(&self) -> u8 {
         static TEST: LazyLock<regex::Regex> = LazyLock::new(|| {
-            regex::Regex::new(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:[a-z]Tests?\.)").unwrap()
+            regex::Regex::new(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:(?:^|/)Tests?[A-Z]|[a-z0-9](?:Tests?|Specs?)\.)").unwrap()
         });
         static SUPPORT: LazyLock<regex::Regex> = LazyLock::new(|| {
             regex::Regex::new(r"(?i)(?:^|/)(?:docs?|examples?|generated|vendor)/|(?:^|/)(?:readme|changelog|license)(?:\.|$)|\.(?:mdx?|rst|lock)$|(?:package-lock\.json|pnpm-lock\.yaml)$").unwrap()

@@ -312,7 +312,7 @@ def _session_span(read, oid, base, since):
     return f"{base}..{oid}"
 
 
-_TEST_PATH = re.compile(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:[a-z]Tests?\.)")
+_TEST_PATH = re.compile(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:(?:^|/)Tests?[A-Z]|[a-z0-9](?:Tests?|Specs?)\.)")
 _SUPPORT_PATH = re.compile(r"(?i)(?:^|/)(?:docs?|examples?|generated|vendor)/|(?:^|/)(?:readme|changelog|license)(?:\.|$)|\.(?:mdx?|rst|lock)$|(?:package-lock\.json|pnpm-lock\.yaml)$")
 _SENSITIVE_PATH = re.compile(r"(?i)(?:^|[./_-])(?:auth[zn]?|authentication|authorization|permissions?|security|credentials?|secrets?|tokens?|billing|payments?|migrations?)(?:[./_-]|$)")
 

@@ -314,6 +314,8 @@ fn review_order_across_session_and_checkout() {
         ("api.py", 3),
         ("app.py", 3),
         ("README.md", 40),
+        ("TestPermissions.java", 80),
+        ("PaymentSpec.scala", 70),
         ("payments.spec.ts", 60),
         ("billing.py", 90),
     ] {
@@ -328,7 +330,8 @@ fn review_order_across_session_and_checkout() {
             json!({"type":"session_meta","payload":{"git":{"commit_hash":base.trim()}}}),
             json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":true,"changes":{
                 "permissions.py":{}, "api.py":{}, "app.py":{}, "engine.py":{},
-                "README.md":{}, "payments.spec.ts":{}, "security.py":{}
+                "README.md":{}, "TestPermissions.java":{}, "PaymentSpec.scala":{},
+                "payments.spec.ts":{}, "security.py":{}
             }}}),
         ],
     );
@@ -342,6 +345,8 @@ fn review_order_across_session_and_checkout() {
             "api.py",
             "app.py",
             "README.md",
+            "TestPermissions.java",
+            "PaymentSpec.scala",
             "payments.spec.ts",
             "security.py",
             "billing.py",

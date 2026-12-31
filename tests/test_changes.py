@@ -59,12 +59,13 @@ class ChangesTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-m", "engine")
         for path, lines in (("permissions.py", 1), ("api.py", 3), ("app.py", 3),
-                            ("README.md", 40), ("payments.spec.ts", 60), ("billing.py", 90)):
+                            ("README.md", 40), ("TestPermissions.java", 80),
+                            ("PaymentSpec.scala", 70), ("payments.spec.ts", 60), ("billing.py", 90)):
             (self.repo / path).write_text("line\n" * lines)
         self.git("add", ".")
         (self.repo / "security.py").write_text("new\n" * 100)
         expected = ["permissions.py", "engine.py", "api.py", "app.py", "README.md",
-                    "payments.spec.ts", "security.py", "billing.py"]
+                    "TestPermissions.java", "PaymentSpec.scala", "payments.spec.ts", "security.py", "billing.py"]
         self.log.write_text("\n".join(map(json.dumps, [
             dict(type="session_meta", payload=dict(git=dict(commit_hash=base))),
             dict(type="event_msg", payload=dict(type="patch_apply_end", success=True,
