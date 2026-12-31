@@ -312,6 +312,23 @@ def _session_span(read, oid, base, since):
     return f"{base}..{oid}"
 
 
+_TEST_PATH = re.compile(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:[a-z]Tests?\.)")
+_SUPPORT_PATH = re.compile(r"(?i)(?:^|/)(?:docs?|examples?|generated|vendor)/|(?:^|/)(?:readme|changelog|license)(?:\.|$)|\.(?:mdx?|rst|lock)$|(?:package-lock\.json|pnpm-lock\.yaml)$")
+_SENSITIVE_PATH = re.compile(r"(?i)(?:^|[./_-])(?:auth[zn]?|authentication|authorization|permissions?|security|credentials?|secrets?|tokens?|billing|payments?|migrations?)(?:[./_-]|$)")
+
+
+def _review_priority(file):
+    if file.status == "??":
+        return 4
+    if _TEST_PATH.search(file.path):
+        return 3
+    if _SUPPORT_PATH.search(file.path):
+        return 2
+    if _SENSITIVE_PATH.search(file.path):
+        return 0
+    return 1
+
+
 def changes(row):
     if row.mini or not os.path.isabs(row.cwd):
         raise ValueError("No local checkout")
@@ -395,8 +412,9 @@ def changes(row):
             result.extend(f._replace(touched=False) for path, f in committed.items() if path not in history)
         except (ValueError, subprocess.SubprocessError):
             origin += " · diff unavailable"
-    result.sort(key=lambda f: (not f.touched, bool(f.revision),
-                               1 if f.added is None else -(f.added + f.removed), f.path))
+    result.sort(key=lambda f: (not f.touched, _review_priority(f),
+                               1 if f.added is None else -(f.added + f.removed),
+                               bool(f.revision), f.path))
     return Changes(branch, origin, result)
 
 

@@ -7,6 +7,7 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::Path,
     process::{Command, Stdio},
+    sync::LazyLock,
     thread,
     time::{Duration, Instant},
 };
@@ -403,6 +404,29 @@ pub struct Change {
 }
 
 impl Change {
+    fn review_priority(&self) -> u8 {
+        static TEST: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"(?i)(?:^|[./_-])(?:tests?|specs?|fixtures?|mocks?)(?:[./_-]|$)|(?-i:[a-z]Tests?\.)").unwrap()
+        });
+        static SUPPORT: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"(?i)(?:^|/)(?:docs?|examples?|generated|vendor)/|(?:^|/)(?:readme|changelog|license)(?:\.|$)|\.(?:mdx?|rst|lock)$|(?:package-lock\.json|pnpm-lock\.yaml)$").unwrap()
+        });
+        static SENSITIVE: LazyLock<regex::Regex> = LazyLock::new(|| {
+            regex::Regex::new(r"(?i)(?:^|[./_-])(?:auth[zn]?|authentication|authorization|permissions?|security|credentials?|secrets?|tokens?|billing|payments?|migrations?)(?:[./_-]|$)").unwrap()
+        });
+        if self.status == "??" {
+            4
+        } else if TEST.is_match(&self.path) {
+            3
+        } else if SUPPORT.is_match(&self.path) {
+            2
+        } else if SENSITIVE.is_match(&self.path) {
+            0
+        } else {
+            1
+        }
+    }
+
     pub fn stamp(&self) -> (Option<std::time::SystemTime>, Option<std::time::SystemTime>) {
         let root = Path::new(&self.root);
         let modified = |path| fs::symlink_metadata(path).ok()?.modified().ok();
@@ -723,15 +747,14 @@ pub fn changes(row: &Row) -> Result<Changes> {
         }
     }
     result.extend(history.into_values());
-    result.sort_by(|a, b| {
-        let rank = |f: &Change| {
-            (
-                !f.touched,
-                !f.revision.is_empty(),
-                std::cmp::Reverse(f.added.zip(f.removed).map(|(x, y)| x + y)),
-            )
-        };
-        rank(a).cmp(&rank(b)).then_with(|| a.path.cmp(&b.path))
+    result.sort_by_cached_key(|f| {
+        (
+            !f.touched,
+            f.review_priority(),
+            std::cmp::Reverse(f.added.zip(f.removed).map(|(x, y)| x + y)),
+            !f.revision.is_empty(),
+            f.path.clone(),
+        )
     });
     Ok(Changes {
         model: evidence.model,
