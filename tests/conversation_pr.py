@@ -32,7 +32,7 @@ config = root / ".config/agentwatch"
 config.mkdir(parents=True)
 (config / "explain-change").write_text("session-overview\n")
 stub("gh", 'echo unexpected >> "$HOME/unexpected"; exit 1')
-stub("open", 'echo "$1" >> "$HOME/opened"')
+stub("open", 'printf "%s\\n" "$@" >> "$HOME/opened"')
 stub("codex", 'cat > "$HOME/patch"; echo call >> "$HOME/calls"; echo "Count is now two"')
 tmux("new-session", "-d", "-x", "150", "-y", "36", "cat")
 
@@ -65,6 +65,8 @@ try:
     opened = root / "opened"
     assert wait_for(lambda: opened.read_text() if opened.exists() else "", url).strip() == url
     assert "check before merging" in (root / "patch").read_text()
+    click("[Terminal]")
+    assert wait_for(opened.read_text, str(repo)).splitlines() == [url, "-b", "com.apple.Terminal", str(repo)]
     git("remote", "remove", "origin")
     listing = wait_for(lambda: screen(side), "Review 1 ★")
     assert "Review & merge" not in listing and "Explain change" in listing, listing

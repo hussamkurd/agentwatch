@@ -1225,6 +1225,11 @@ pub fn changes_view(args: &[String]) -> Result<()> {
         },
         ..Row::default()
     };
+    let folder = std::path::Path::new(cwd)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or(cwd);
+    let terminal = format!("[Terminal] t · {}", visible_path(folder));
     let pane = env::var("TMUX_PANE")?;
     let policy: serde_json::Value = serde_json::from_str(EXPLAIN)?;
     let mut overview = Overview::default();
@@ -1289,7 +1294,8 @@ pub fn changes_view(args: &[String]) -> Result<()> {
             t.draw(|f| {
                 let h = f.area().height as usize;
                 let w = (f.area().width as usize).saturating_sub(1).max(1);
-                top = 0;
+                put(f, 0, &terminal, selected());
+                top = 1;
                 let session = if recorded.is_empty() || recorded == &branch {
                     String::new()
                 } else {
@@ -1297,7 +1303,7 @@ pub fn changes_view(args: &[String]) -> Result<()> {
                 };
                 for label in [format!("CHANGES · {branch}"), origin.clone(), session] {
                     for chunk in wrapped(&label, w, h.saturating_sub(top + 4)) {
-                        put(f, top, chunk, if top == 0 { title() } else { Style::new() });
+                        put(f, top, chunk, if top == 1 { title() } else { Style::new() });
                         top += 1;
                     }
                 }
@@ -1382,6 +1388,13 @@ pub fn changes_view(args: &[String]) -> Result<()> {
                 );
             })?;
             let (key, mouse) = read(false)?;
+            if key == K::Char('t') || mouse.is_some_and(|(x, y)| y == 0 && x < 12) {
+                if let Err(e) = crate::terminal::open_terminal(owner, cwd) {
+                    error = e.to_string();
+                    next = Instant::now() + Duration::from_secs(3);
+                }
+                continue;
+            }
             if let Some((repo, number)) = &pr
                 && (key == K::Char('M')
                     || mouse.is_some_and(|(x, y)| Some(y) == buttons && (17..33).contains(&x)))

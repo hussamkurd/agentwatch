@@ -97,6 +97,7 @@ if __name__ == "__main__":
         "exit",
         "focus",
         "conversation_pr",
+        "session_terminal",
         "handoff",
         "recovery",
         "workflow",

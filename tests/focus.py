@@ -44,6 +44,11 @@ try:
     wait_for(lambda: private("capture-pane", "-p", "-t", "%1"), "draft-h")
     wait_for(lambda: private("display-message", "-p", "-t", "%1", "#{pane_active}"), "1")
     wait_for((root / "focused").read_text, host)
+    outer("send-keys", "-t", "%0", "C-b", "v")
+    wait_for(lambda: private("list-panes", "-F", "#{pane_id}"), "%2")
+    wait_for(lambda: private("capture-pane", "-p", "-t", "%2"), "[Terminal]")
+    private("send-keys", "-t", "%2", "q")
+    wait_for(lambda: private("display-message", "-p", "-t", "%1", "#{pane_active}"), "1")
     check_return("%0")
     assert "draft-h" in private("capture-pane", "-p", "-t", "%1")
     other = outer("new-window", "-dP", "-F", "#{pane_id}", "env", "-u", "TMUX", "-u", "TMUX_PANE",

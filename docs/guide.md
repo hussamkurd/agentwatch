@@ -59,7 +59,9 @@ Open an agent with **Enter** or **o**. In the private AgentWatch terminal, a rea
 
 ### Review changed files
 
-Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Delegated jobs and projects outside Git have no sidebar.
+Open a local Git session in AgentWatch’s private terminal. **Changes** opens on the right when the agent has at least 112 columns available. You can keep typing in the conversation. **Ctrl+B** then **v** hides or shows Changes. In a narrower window the same shortcut opens a full-width list. The list refreshes about every three seconds. Outside Git, use **Ctrl+B** then **v** to open the panel manually. Delegated jobs have no sidebar.
+
+**Click Terminal** or focus Changes with **Ctrl+B** then **→** and press **t**. A separate macOS Terminal opens in the session’s working folder, including a nested project folder. Over SSH, a new tmux window opens on the same host. Type `exit` to close the shell. The agent keeps running and both processes share the files. The shortcut works even when the file list is empty.
 
 **Click a file** to open a separate Mac window while the agent stays visible. To use the keyboard, focus Changes with **Ctrl+B** then **→**, select a file with **↑** or **↓** and press **Enter**. The window shows the patch with context lines. A green **+** marks added lines and a red **−** marks removed lines. Code uses lightweight syntax highlighting. Scroll with the wheel or trackpad, select text and press **Cmd+C** to copy. Close with the red window button, **Cmd+W**, **q** or **Esc**.
 
@@ -72,7 +74,9 @@ The desktop viewer uses Swift from the Xcode command line tools. Over SSH or whe
 | **W** | Working changes. Counts add the staged and unstaged edits, even when an edit reverses an earlier one. Open the diff to see each step. |
 | **C** | Starred commits show the net change to confirmed session paths, even after a push. Other commits compare with cached origin. A file can have separate committed and working patches. |
 | **★** | The session log contains a successful Claude edit or Codex patch for this file. Other agents may have changed the same file. An unmarked file has no confirmed edit in the available records. |
-| **+ / −** | Each group lists the largest changes first by total lines added and removed. Green means fewer than 10 lines, yellow means 10–99 and red means at least 100. A question mark means the count is unavailable. |
+| **+ / −** | Within a priority group, files with more added and removed lines appear first. Green means fewer than 10 lines, yellow means 10–99 and red means at least 100. A question mark means the count is unavailable. |
+
+**Review order.** Confirmed session files come first. Within each group, paths related to authentication, permissions, payments or migrations rank above ordinary implementation files. Documentation and support files follow, then tests and untracked files. A major committed edit can rank above a small working edit. Priority comes from file names and paths, so check the diff to judge actual risk.
 
 Patches describe the shared checkout or the indicated commit range. A preview may be unavailable for a binary file, a link, an oversized file or a selection that changed before it opened.
 

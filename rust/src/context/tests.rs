@@ -301,6 +301,60 @@ fn sidebar_separates_checkout_and_cached_commits() {
 }
 
 #[test]
+fn review_order_across_session_and_checkout() {
+    let t = Fixture::new();
+    t.git(&["init", "-b", "work"]);
+    t.git(&["commit", "--allow-empty", "-m", "base"]);
+    let base = fs::read_to_string(t.0.join(".git/refs/heads/work")).unwrap();
+    fs::write(t.0.join("engine.py"), "major\n".repeat(20)).unwrap();
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "engine"]);
+    for (path, lines) in [
+        ("permissions.py", 1),
+        ("api.py", 3),
+        ("app.py", 3),
+        ("README.md", 40),
+        ("TestPermissions.java", 80),
+        ("PaymentSpec.scala", 70),
+        ("payments.spec.ts", 60),
+        ("billing.py", 90),
+    ] {
+        fs::write(t.0.join(path), "line\n".repeat(lines)).unwrap();
+    }
+    t.git(&["add", "."]);
+    fs::write(t.0.join("security.py"), "new\n".repeat(100)).unwrap();
+    let log = Fixture::new();
+    let mut row = log.row(
+        "Codex",
+        &[
+            json!({"type":"session_meta","payload":{"git":{"commit_hash":base.trim()}}}),
+            json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":true,"changes":{
+                "permissions.py":{}, "api.py":{}, "app.py":{}, "engine.py":{},
+                "README.md":{}, "TestPermissions.java":{}, "PaymentSpec.scala":{},
+                "payments.spec.ts":{}, "security.py":{}
+            }}}),
+        ],
+    );
+    row.cwd = t.0.display().to_string();
+    let files = changes(&row).unwrap().files;
+    assert_eq!(
+        files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        [
+            "permissions.py",
+            "engine.py",
+            "api.py",
+            "app.py",
+            "README.md",
+            "TestPermissions.java",
+            "PaymentSpec.scala",
+            "payments.spec.ts",
+            "security.py",
+            "billing.py",
+        ]
+    );
+}
+
+#[test]
 fn sidebar_new_files_and_links() {
     let t = Fixture::new();
     t.git(&["init"]);

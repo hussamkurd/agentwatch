@@ -241,6 +241,12 @@ fn web_link(text: &str) -> Option<&str> {
     Some(url)
 }
 
+pub(super) fn open_folder(cwd: &str) -> Result<()> {
+    capture(tool("/usr/bin/open"), &["-b", "com.apple.Terminal", cwd], 5)
+        .map_err(|_| anyhow!("Cannot open Terminal"))?;
+    Ok(())
+}
+
 pub fn open_link(url: &str) -> Result<()> {
     let link = web_link(url).context("Invalid web link")?;
     capture(tool("/usr/bin/open"), &[link], 5).map_err(|_| anyhow!("Could not open link"))?;
