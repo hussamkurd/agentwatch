@@ -1,6 +1,6 @@
 # Native AgentWatch on macOS
 
-Rust is the recommended runtime for AgentWatch 2.0.0. The Python build remains available for rollback. Both builds use the same [shortcuts](shortcuts.md#index), local session history, preferences and private tmux server. Run only one dashboard at a time.
+Rust is the recommended runtime for AgentWatch 2.5.0. The Python build remains available for rollback. Both builds use the same [shortcuts](shortcuts.md#index), local session history, preferences and private tmux server. Run only one dashboard at a time.
 
 ## Build and launch
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -10,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from .insights import edited_files
+from .insights import session_evidence
 from .model import clean
 
 
@@ -51,6 +52,21 @@ def _repository(cwd):
         if key.startswith("filter.") and key.endswith((".clean", ".process", ".required")):
             git.extend(["-c", key + ("=false" if key.endswith(".required") else "=")])
     return read
+
+
+def github_repo(cwd):
+    """Return only a local GitHub identity. Origin URLs can hold credentials."""
+    try:
+        read = _repository(cwd)
+        url = read("config", "--local", "--get-all", "remote.origin.url").rstrip("\n").rstrip("/")
+        path = url.removesuffix(".git")
+        match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                             r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", path)
+        if match and all(part not in (".", "..") for part in match.groups()):
+            return "/".join(match.groups())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
 
 
 def _checkout(cwd, branches=()):
@@ -286,9 +302,20 @@ def _untracked(root, path, budget=None):
     return data.decode()
 
 
+def _session_span(read, oid, base, since):
+    if base is None and since and since > 0:
+        base = read("rev-list", "--first-parent", "-1", f"--before=@{since - 1}", oid, "--").strip()
+    if not isinstance(base, str) or len(base) != len(oid) or not re.fullmatch("[a-f0-9]+", base):
+        return None
+    if base != oid:
+        read("merge-base", "--is-ancestor", base, oid)
+    return f"{base}..{oid}"
+
+
 def changes(row):
     if row.mini or not os.path.isabs(row.cwd):
         raise ValueError("No local checkout")
+    edits, _, _, base, since = session_evidence(row)
     read = _repository(row.cwd)
     root = read("rev-parse", "--show-toplevel").removesuffix("\n")
     oid, name, *lines = read("status", "--porcelain=v2", "--branch", "-z", "--no-renames",
@@ -300,7 +327,8 @@ def changes(row):
         origin, span = _origin(read, name, oid)
     except (ValueError, subprocess.SubprocessError):
         origin, span = "Origin unavailable", ""
-    edits = edited_files(row)
+    if row.branches and row.branches[0] != branch:
+        edits, base, since = set(), None, None
     session_root = Path(row.cwd)
     for _ in session_root.resolve().relative_to(root).parts:
         session_root = session_root.parent
@@ -321,9 +349,6 @@ def changes(row):
             added = None if a == "-" or entry.added is None else entry.added + int(a)
             removed = None if d == "-" or entry.removed is None else entry.removed + int(d)
             files[path] = entry._replace(added=added, removed=removed)
-
-    def ranked(files):
-        return sorted(files, key=lambda f: (1 if f.added is None else -(f.added + f.removed), f.path))
 
     files = {}
     untracked_files = []
@@ -348,14 +373,30 @@ def changes(row):
     if files:
         stats(files, "--cached")
         stats(files)
-    result = ranked([*files.values(), *untracked_files])
+    result = [*files.values(), *untracked_files]
+    history = {}
+    if edits and oid != "(initial)":
+        try:
+            session = _session_span(read, oid, base, since)
+            if session and base != oid:
+                stats(history, session, revision=session)
+                history = {path: f._replace(scope="Committed · session")
+                           for path, f in history.items() if f.touched}
+                result.extend(history.values())
+            elif not session:
+                origin += " · session history unavailable"
+        except (ValueError, subprocess.SubprocessError):
+            history.clear()
+            origin += " · session history unavailable"
     if span:
         committed = {}
         try:
             stats(committed, span, revision=span)
-            result.extend(ranked(committed.values()))
+            result.extend(f._replace(touched=False) for path, f in committed.items() if path not in history)
         except (ValueError, subprocess.SubprocessError):
             origin += " · diff unavailable"
+    result.sort(key=lambda f: (not f.touched, bool(f.revision),
+                               1 if f.added is None else -(f.added + f.removed), f.path))
     return Changes(branch, origin, result)
 
 
@@ -367,11 +408,22 @@ def patch(row, file):
         return "".join("+" + line for line in data.splitlines(True)) or "Empty untracked file"
     read = _repository(file.root)
     ranges = [("Staged · HEAD → index", ("--cached",)), ("Unstaged · index → worktree", ())]
+    if "U" in file.status or file.status in ("AA", "DD"):
+        ranges[1] = ("Conflict · ours → worktree", ("--ours",))
     if file.revision:
-        ranges = [("Committed · origin...HEAD", (file.revision,))]
+        ranges = [(file.scope, (file.revision,))]
     result = []
     for label, args in ranges:
-        diff = read(*_DIFF, *args, "--", file.path)
-        if diff:
-            result.extend([label + "\n", diff])
+        # Literal paths can match descendants. Check the names from this same Git read.
+        raw = read(*_DIFF, "--raw", "-z", "--patch", *args, "--", file.path)
+        if not raw:
+            continue
+        names, _, diff = raw.partition("\0\0")
+        fields = names.split("\0")
+        # --ours can prepend an unmerged marker for the same path.
+        if "--ours" in args and len(fields) == 4 and fields[0].endswith(" U") and fields[1] == file.path:
+            fields = fields[2:]
+        if len(fields) != 2 or not fields[0].startswith(":") or fields[1] != file.path or not diff:
+            raise ValueError("Cannot isolate selected file")
+        result.extend([label + "\n", diff])
     return "".join(result) or "No patch available"

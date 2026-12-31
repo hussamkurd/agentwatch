@@ -65,7 +65,7 @@ def main():
             sys.exit(1)
         return
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("-V", "--version", action="version", version="agentwatch 2.0.0 (Python)")
+    ap.add_argument("-V", "--version", action="version", version="agentwatch 2.5.0 (Python)")
     ap.add_argument("--once", action="store_true", help="print a snapshot")
     ap.add_argument("--hours", type=int, default=24, help="recent activity window (default 24)")
     ap.add_argument("--private-server", action="store_true", help=argparse.SUPPRESS)

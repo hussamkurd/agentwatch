@@ -102,6 +102,8 @@ def claude_tokens(path, stamp):
 @lru_cache(maxsize=256)
 def closed_meta(path, version):
     cwd = name = ""
+    parent = None
+    batch = False
     with path.open("rb") as f:
         for line in f:
             if cwd and b"customTitle" not in line:
@@ -110,9 +112,12 @@ def closed_meta(path, version):
                 event = json.loads(line)
             except ValueError:
                 continue
-            cwd = cwd or event.get("cwd", "")
+            if not cwd:
+                cwd = event.get("cwd", "")
+                parent = event.get("parentSessionId") or event.get("hostSessionId")
+                batch = event.get("entrypoint") == "sdk-cli"
             name = event.get("customTitle") or name
-    return cwd, name
+    return cwd, name, batch, parent if isinstance(parent, str) else None
 
 
 def _finished_notifications(event):
@@ -307,9 +312,12 @@ def claude(now, cut):
                 continue
             prompt = branch = ""
             tokens = None
+            batch = False
             if sid in files:
                 try:
                     st = files[sid].stat()
+                    _, _, batch, recorded = closed_meta(files[sid], st.st_mtime_ns)
+                    parent = parent or recorded
                     tokens = claude_tokens(files[sid], (st.st_ino, st.st_mtime_ns, st.st_size))
                     prompt, branch, completed = claude_meta(
                         files[sid], (st.st_mtime_ns, st.st_size)
@@ -338,6 +346,7 @@ def claude(now, cut):
                 float(session.get("promptedAt") or 0) / 1000,
                 branches=(branch,) if isinstance(branch, str) and branch else (),
                 transcript=str(files.get(sid, "")),
+                batch=batch,
                 parent=("Claude", parent) if parent else None,
             )
             row = with_work(row, count)
@@ -359,7 +368,7 @@ def claude(now, cut):
             if st.st_mtime < cut:
                 continue
             prompt, branch, done = claude_meta(path, (st.st_mtime_ns, st.st_size))
-            cwd, name = closed_meta(path, st.st_mtime_ns)
+            cwd, name, batch, parent = closed_meta(path, st.st_mtime_ns)
             if not cwd or not prompt:
                 continue
             row = Row(
@@ -375,6 +384,8 @@ def claude(now, cut):
                 claude_tokens(path, (st.st_ino, st.st_mtime_ns, st.st_size)),
                 branches=(branch,) if isinstance(branch, str) and branch else (),
                 transcript=str(path),
+                parent=("Claude", parent) if parent else None,
+                batch=batch,
             )
             yield with_work(row, max(jobs.get(sid, 0), claude_work(path, False)))
         except (ValueError, TypeError, OSError, AttributeError):

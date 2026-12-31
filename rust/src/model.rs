@@ -28,6 +28,8 @@ pub struct Row {
     pub preview: String,
     pub transcript: String,
     pub parent: Option<Id>,
+    pub batch: bool,
+    pub helper: bool,
     pub branches: Vec<String>,
 }
 impl Row {

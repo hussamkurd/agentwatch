@@ -40,7 +40,9 @@ with dashboard():
     assert "◆" in press("m", "p")
     assert "Project" in press("G")
     # Archive the displayed project across statuses, leaving the other Done job alone.
-    after = press("X")
+    prompt = press("X")
+    assert "Hide 2 sessions?" in prompt and "alpha" in prompt, prompt
+    after = press("y")
     assert "Private job 3" in after and "alpha" not in after, after
     assert "Restored 2" in press("u")
     with sqlite3.connect(root / "agentwatch/hidden.sqlite") as db:

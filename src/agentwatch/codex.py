@@ -266,6 +266,20 @@ def _threads(cut):
     return data, links, parents
 
 
+@lru_cache(maxsize=1024)
+def _recorded_parent(path, sid, inode, modified):
+    with path.open("rb") as stream:
+        try:
+            event = json.loads(stream.readline(524288))
+            meta = event["payload"]
+            parent = meta["parent_thread_id"]
+            if (event["type"] == "session_meta" and meta["id"] == sid
+                    and isinstance(parent, str) and parent and parent != sid):
+                return ("Codex", parent)
+        except (KeyError, ValueError, TypeError, RecursionError):
+            pass
+
+
 def codex(now, cut):
     data, links, parents = _threads(cut)
     rows = []
@@ -276,6 +290,8 @@ def codex(now, cut):
         try:
             st = path.stat()
             stamp = st.st_mtime
+            if sid not in parents and "subagent" in (source or ""):
+                parents[sid] = _recorded_parent(path, sid, st.st_ino, st.st_mtime_ns)
             status, detail = tail(path, st)
             checks = codex_checks(path, (st.st_ino, st.st_mtime_ns, st.st_size))
             if source in ("vscode", "cli") and stamp >= cut:
@@ -303,6 +319,7 @@ def codex(now, cut):
                     branches=(branch,) if isinstance(branch, str) and branch else (),
                     transcript=str(path),
                     parent=parents.get(sid),
+                    batch=source == "exec",
                 ),
                 checks,
             )

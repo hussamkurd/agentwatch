@@ -257,9 +257,15 @@ fn sidebar_separates_checkout_and_cached_commits() {
     }
     t.git(&["add", "."]);
     t.git(&["commit", "-m", "first"]);
-    assert_eq!(changes(&row).unwrap().origin, "No origin remote");
+    assert_eq!(
+        changes(&row).unwrap().origin,
+        "No origin remote · session history unavailable"
+    );
     t.git(&["remote", "add", "origin", "https://example.invalid/test"]);
-    assert_eq!(changes(&row).unwrap().origin, "No cached origin branch");
+    assert_eq!(
+        changes(&row).unwrap().origin,
+        "No cached origin branch · session history unavailable"
+    );
     t.git(&["update-ref", "refs/remotes/origin/task", "HEAD"]);
     assert!(changes(&row).unwrap().origin.contains("matches"));
     fs::write(t.0.join("a1"), "committed\n").unwrap();
@@ -333,4 +339,120 @@ fn untracked_replacement_preserves_staged_deletion() {
     assert_eq!(files.len(), 2);
     assert!(patch(&row, &files[0]).unwrap().contains("-old"));
     assert_eq!(patch(&row, &files[1]).unwrap(), "+new\n");
+}
+
+#[test]
+fn patch_rejects_children_of_a_replaced_file() {
+    let t = Fixture::new();
+    t.git(&["init", "-b", "task"]);
+    let path = t.0.join("settings");
+    fs::write(&path, "original\n").unwrap();
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "first"]);
+    t.git(&["remote", "add", "origin", "https://example.invalid/test"]);
+    t.git(&["update-ref", "refs/remotes/origin/task", "HEAD"]);
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join(".env.test"), "private fixture\n").unwrap();
+    t.git(&["add", "-f", "settings/.env.test"]);
+    let row = Row {
+        cwd: t.0.display().to_string(),
+        ..Default::default()
+    };
+    for committed in [false, true] {
+        if committed {
+            t.git(&["commit", "-m", "replacement"]);
+        }
+        let files = changes(&row).unwrap().files;
+        let selected = files.iter().find(|f| f.path == "settings").unwrap();
+        assert_eq!(selected.scope.starts_with("Committed"), committed);
+        assert!(
+            patch(&row, selected)
+                .unwrap_err()
+                .to_string()
+                .contains("selected file")
+        );
+    }
+}
+
+#[test]
+fn pushed_edits_from_earlier_turns() {
+    let t = Fixture::new();
+    t.git(&["init", "-b", "work"]);
+    t.git(&[
+        "remote",
+        "add",
+        "origin",
+        "git@github.com:sample/review.git",
+    ]);
+    let path = t.0.join("selected");
+    fs::write(&path, "before\n").unwrap();
+    t.git(&["add", "."]);
+    t.git(&["commit", "-m", "base"]);
+    fs::write(t.0.join(".git/info/exclude"), "Codex\n").unwrap();
+    let cwd = t.0.to_str().unwrap();
+    assert_eq!(github_repo(cwd).unwrap(), "sample/review");
+    let base = fs::read_to_string(t.0.join(".git/refs/heads/work"))
+        .unwrap()
+        .trim()
+        .to_string();
+    let row = t.row("Codex",&[
+        json!({"type":"session_meta","payload":{"git":{"commit_hash":base}}}),
+        json!({"type":"turn_context","payload":{"model":"gpt-test"}}),
+        json!({"type":"event_msg","payload":{"type":"patch_apply_end","success":true,"changes":{"selected":{}}}}),
+        json!({"type":"response_item","payload":{"text":"x".repeat(2_100_000)}})
+    ]);
+    fs::write(&path, "committed\n").unwrap();
+    fs::write(t.0.join("other"), "unrelated\n").unwrap();
+    t.git(&["add", "selected", "other"]);
+    t.git(&["commit", "-m", "commit both"]);
+    t.git(&["update-ref", "refs/remotes/origin/work", "HEAD"]);
+    let c = changes(&row).unwrap();
+    assert_eq!(c.files.len(), 1);
+    assert_eq!(c.model.as_deref(), Some("gpt-test"));
+    let session = &c.files[0];
+    assert!(
+        session.touched && session.path == "selected" && session.scope == "Committed · session"
+    );
+    assert!(patch(&row, session).unwrap().contains("+committed"));
+    fs::write(&path, "local\n").unwrap();
+    let c = changes(&row).unwrap();
+    assert_eq!(c.files.len(), 2);
+    assert_eq!(c.files[1], *session);
+    assert!(patch(&row, &c.files[0]).unwrap().contains("+local"));
+    assert!(!patch(&row, session).unwrap().contains("+local"));
+}
+#[test]
+fn session_pr_is_local_and_unambiguous() {
+    let f = Fixture::new();
+    let say = |s: &str| json!({"type":"assistant","gitBranch":"topic","message":{"content":[{"type":"text","text":s}]}});
+    let mut events = vec![
+        say("See unrelated PR: https://github.com/a/b/pull/3"),
+        say("PR: https://github.com/a/b/pull/4/commits"),
+        say("Created PR: https://github.com/a/b/pull/5"),
+    ];
+    let row = f.row("Claude", &events);
+    assert_eq!(session_pr(&row, "A/B", "topic").as_deref(), Some("5"));
+    assert_eq!(session_pr(&row, "a/b", "other"), None);
+    assert_eq!(session_pr(&row, "a/c", "topic"), None);
+    events.push(say("Current PR: https://github.com/a/b/pull/6"));
+    assert_eq!(session_pr(&f.row("Claude", &events), "a/b", "topic"), None);
+    events.push(say("PR #5 is not merged"));
+    assert_eq!(session_pr(&f.row("Claude", &events), "a/b", "topic"), None);
+    events.push(say("Merged PR #5"));
+    assert_eq!(
+        session_pr(&f.row("Claude", &events), "a/b", "topic").as_deref(),
+        Some("6")
+    );
+    events.push(say("Closed PR: https://github.com/a/b/pull/6"));
+    assert_eq!(session_pr(&f.row("Claude", &events), "a/b", "topic"), None);
+    let row=f.row("Codex",&[
+        json!({"type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"a","arguments":"{\"cmd\":\"gh pr create --fill\"}"}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"b","output":"https://github.com/a/b/pull/9"}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 0\nOutput:\nhttps://github.com/a/b/pull/8"}}),
+        json!({"type":"response_item","payload":{"type":"function_call","call_id":"c","arguments":json!({"cmd":"gh pr create --head other"}).to_string()}}),
+        json!({"type":"response_item","payload":{"type":"function_call_output","call_id":"c","output":"https://github.com/a/b/pull/9"}}),
+        json!({"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"text":"Created PR: https://github.com/a/b/pull/9"}]}}),
+    ]);
+    assert_eq!(session_pr(&row, "a/b", "topic").as_deref(), Some("8"));
 }

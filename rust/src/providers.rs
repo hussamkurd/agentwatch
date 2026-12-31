@@ -44,6 +44,7 @@ pub fn scan(hours: u64) -> (Vec<Row>, Vec<String>) {
         Err(e) => errors.push(format!("antigravity unavailable: {e}")),
     }
     rows.extend(mini(&state_dir().join("mini"), cut));
+    consultations(&mut rows);
     rows.sort_by(|a, b| {
         let rank = |r: &Row| GROUPS.iter().position(|g| *g == group(&r.status));
         rank(a)
@@ -51,6 +52,138 @@ pub fn scan(hours: u64) -> (Vec<Row>, Vec<String>) {
             .then_with(|| b.stamp.total_cmp(&a.stamp))
     });
     (rows, errors)
+}
+
+fn dispatches(path: &Path) -> Option<HashSet<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    static REPORT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^consult: \d+ of \d+ agents answered\. Files: (/[^\r\n]+)$").unwrap()
+    });
+    let mut file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    file.seek(SeekFrom::Start(meta.len().saturating_sub(4_000_000)))
+        .ok()?;
+    let mut bytes = Vec::new();
+    file.take(4_000_000).read_to_end(&mut bytes).ok()?;
+    let mut found = HashSet::new();
+    let mut collect = |output: &str| {
+        let wrapper = serde_json::from_str::<Value>(output).ok();
+        let output = wrapper
+            .as_ref()
+            .and_then(|v| v["output"].as_str())
+            .unwrap_or(output);
+        for m in REPORT.captures_iter(output) {
+            found.insert(
+                Path::new(&m[1])
+                    .join("empty-workdir")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+    };
+    for line in String::from_utf8_lossy(&bytes)
+        .lines()
+        .filter(|l| l.contains("consult:"))
+    {
+        let Ok(e) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if e["isSidechain"] == true {
+            continue;
+        }
+        let p = &e["payload"];
+        if e["type"] == "response_item"
+            && matches!(
+                text(&p["type"]),
+                "function_call_output" | "custom_tool_call_output"
+            )
+        {
+            if let Some(parts) = p["output"].as_array() {
+                for part in parts {
+                    collect(text(&part["text"]));
+                }
+            } else {
+                collect(text(&p["output"]));
+            }
+        } else if e["type"] == "user" {
+            for part in e["message"]["content"].as_array().into_iter().flatten() {
+                if part["type"] == "tool_result" {
+                    collect(text(&part["content"]));
+                }
+            }
+        }
+    }
+    Some(found)
+}
+
+// The dispatcher can share an output directory or make one per provider for a round.
+fn consultation_round(cwd: &str) -> (&str, bool) {
+    let path = cwd.strip_suffix("/empty-workdir").unwrap_or(cwd);
+    for suffix in [
+        "-local-codex",
+        "-local-claude",
+        "-local-gemini",
+        "-local-agy",
+        "-local-antigravity",
+    ] {
+        if let Some(prefix) = path.strip_suffix(suffix) {
+            return (prefix, true);
+        }
+    }
+    (path, false)
+}
+
+fn consultations(rows: &mut [Row]) {
+    thread_local! {static REPORTS:Cache<HashSet<String>>=RefCell::default();}
+    let mut batches = HashMap::<(String, bool), HashSet<String>>::new();
+    for row in rows
+        .iter()
+        .filter(|r| r.batch && r.cwd.ends_with("/empty-workdir"))
+    {
+        let (prefix, split) = consultation_round(&row.cwd);
+        batches
+            .entry((prefix.into(), split))
+            .or_default()
+            .insert(row.app.clone());
+    }
+    if batches.is_empty() {
+        return;
+    }
+    let mut owners = HashMap::<String, HashSet<Id>>::new();
+    for row in rows.iter().filter(|r| {
+        matches!(r.app.as_str(), "Codex" | "Claude")
+            && !r.transcript.is_empty()
+            && !r.cwd.ends_with("/empty-workdir")
+    }) {
+        let path = Path::new(&row.transcript);
+        if let Some(dirs) = cached(&REPORTS, path, || dispatches(path)) {
+            for dir in dirs {
+                owners.entry(dir).or_default().insert(row.id());
+            }
+        }
+    }
+    // Only corroborated batch runs qualify. Never fold an interactive peer by cwd.
+    for row in rows
+        .iter_mut()
+        .filter(|r| (r.batch || r.app == "Antigravity") && r.cwd.ends_with("/empty-workdir"))
+    {
+        let (prefix, split) = consultation_round(&row.cwd);
+        if let Some(apps) = batches.get(&(prefix.into(), split)) {
+            let matches = owners.get(&row.cwd);
+            if matches.is_some() || (row.batch && apps.len() > 1) {
+                row.helper = true;
+                if row.parent.is_none()
+                    && let Some(ids) = matches
+                    && ids.len() == 1
+                {
+                    row.parent = ids.iter().next().cloned();
+                }
+            }
+        }
+    }
 }
 
 fn readonly(path: &Path) -> Result<Connection> {
@@ -275,6 +408,44 @@ fn mini(dir: &Path, cut: f64) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn consultation_uses_recorded_output_and_respects_interactive_peers() {
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let report = format!("consult: 3 of 3 agents answered. Files: {}", dir.display());
+        let wrapper = serde_json::json!({"output":report,"exit_code":0});
+        let event = serde_json::json!({"type":"response_item","payload":{"type":"custom_tool_call_output","output":[{"text":wrapper.to_string()}]}});
+        fs::write(&dir, event.to_string()).unwrap();
+        let mut rows = [
+            Row {
+                app: "Codex".into(),
+                sid: "root".into(),
+                transcript: dir.to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+            Row {
+                app: "Claude".into(),
+                batch: true,
+                cwd: dir.join("empty-workdir").to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+            Row {
+                app: "Codex".into(),
+                sid: "peer".into(),
+                cwd: dir.join("empty-workdir").to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+        ];
+        let mut mixed = [rows[1].clone(), rows[2].clone(), rows[2].clone()];
+        mixed[1].batch = true;
+        mixed[2].app = "Antigravity".into();
+        consultations(&mut mixed);
+        assert!(mixed[0].helper && mixed[1].helper && !mixed[2].helper);
+        consultations(&mut rows);
+        fs::remove_file(dir).unwrap();
+        assert_eq!(rows[1].parent, Some(rows[0].id()));
+        assert!(!rows[2].helper);
+    }
+
     #[test]
     fn nested_status_counts_original_workers_once() {
         let mut rows = ["a", "b", "c"].map(|id| Row {

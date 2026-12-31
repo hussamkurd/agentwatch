@@ -274,6 +274,32 @@ fn repository(cwd: &str) -> Result<Repo<'_>> {
     }
     Ok(repo)
 }
+// Only return the repository identity. A raw origin URL may carry credentials.
+pub fn github_repo(cwd: &str) -> Option<String> {
+    let repo = repository(cwd).ok()?;
+    let url = repo
+        .read(&["config", "--local", "--get-all", "remote.origin.url"])
+        .ok()?;
+    let path = [
+        "https://github.com/",
+        "git@github.com:",
+        "ssh://git@github.com/",
+    ]
+    .into_iter()
+    .find_map(|prefix| url.trim_end_matches('\n').strip_prefix(prefix))?
+    .trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, name) = path.split_once('/')?;
+    if ![owner, name].iter().all(|p| {
+        !matches!(*p, "" | "." | "..")
+            && p.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    }) {
+        return None;
+    }
+    Some(path.to_string())
+}
+
 fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
     let repo = repository(cwd)?;
     let status = repo.read(&[
@@ -356,12 +382,14 @@ fn checkout(cwd: &str, branches: &[String]) -> Result<Report> {
 
 #[derive(Clone, Debug)]
 pub struct Changes {
+    pub model: Option<String>,
+    pub busy: bool,
     pub branch: String,
     pub origin: String,
     pub files: Vec<Change>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub struct Change {
     pub path: String,
     pub status: String,
@@ -375,6 +403,15 @@ pub struct Change {
 }
 
 impl Change {
+    pub fn stamp(&self) -> (Option<std::time::SystemTime>, Option<std::time::SystemTime>) {
+        let root = Path::new(&self.root);
+        let modified = |path| fs::symlink_metadata(path).ok()?.modified().ok();
+        (
+            modified(root.join(&self.path)),
+            modified(root.join(".git/index")),
+        )
+    }
+
     pub fn encode(&self) -> String {
         serde_json::json!([
             self.path,
@@ -459,6 +496,35 @@ impl Repo<'_> {
             (ahead != "0").then(|| format!("{remote}...{oid}")),
         ))
     }
+    fn session_span(&self, oid: &str, evidence: &super::Evidence) -> Result<String> {
+        let base = if let Some(commit) = &evidence.base {
+            commit.clone()
+        } else {
+            let since = evidence
+                .since
+                .filter(|n| *n > 0)
+                .context("Missing session baseline")?;
+            self.read(&[
+                "rev-list",
+                "--first-parent",
+                "-1",
+                &format!("--before=@{}", since - 1),
+                oid,
+                "--",
+            ])?
+            .trim()
+            .to_string()
+        };
+        ensure!(
+            base.len() == oid.len() && base.bytes().all(|b| b.is_ascii_hexdigit()),
+            "Invalid baseline"
+        );
+        if base != oid {
+            self.read(&["merge-base", "--is-ancestor", &base, oid])?;
+        }
+        Ok(format!("{base}..{oid}"))
+    }
+
     fn stats(
         &self,
         args: &[&str],
@@ -506,6 +572,7 @@ pub fn changes(row: &Row) -> Result<Changes> {
         !row.mini && Path::new(&row.cwd).is_absolute(),
         "No local checkout"
     );
+    let mut evidence = super::session_evidence(row);
     let repo = repository(&row.cwd)?;
     let root = repo.read(&["rev-parse", "--show-toplevel"])?;
     let root = root.strip_suffix('\n').context("Missing root")?;
@@ -591,7 +658,6 @@ pub fn changes(row: &Row) -> Result<Changes> {
         repo.stats(&["--cached"], &mut files, &template)?;
         repo.stats(&[], &mut files, &template)?;
     }
-    let touched = super::edited_files(row);
     // Git reports a physical root even when the session opened a symlinked checkout.
     let mut session_root = Path::new(&row.cwd);
     if let Ok(cwd) = session_root.canonicalize()
@@ -607,32 +673,69 @@ pub fn changes(row: &Row) -> Result<Changes> {
     {
         session_root = Path::new(root);
     }
-    let mut result = vec![];
-    let mut append = |files: Vec<Change>| {
-        let start = result.len();
-        for mut f in files {
-            f.touched = touched.contains(&Path::new(root).join(&f.path))
-                || touched.contains(&session_root.join(&f.path));
-            result.push(f);
-        }
-        result[start..].sort_by(|a, b| {
-            let count = |f: &Change| f.added.zip(f.removed).map(|(x, y)| x + y);
-            count(b).cmp(&count(a)).then_with(|| a.path.cmp(&b.path))
-        });
+    if row
+        .branches
+        .first()
+        .is_some_and(|recorded| recorded != &branch)
+    {
+        evidence.paths.clear();
+        evidence.base = None;
+    }
+    let touched = |path: &str| {
+        evidence.paths.contains(&Path::new(root).join(path))
+            || evidence.paths.contains(&session_root.join(path))
     };
-    append(files.into_values().chain(untracked_files).collect());
+    let mut result: Vec<_> = files.into_values().chain(untracked_files).collect();
+    for file in &mut result {
+        file.touched = touched(&file.path);
+    }
+    let mut history = HashMap::new();
+    if !evidence.paths.is_empty() && oid != "(initial)" {
+        let session = repo.session_span(oid, &evidence).and_then(|span| {
+            template.scope = "Committed · session".into();
+            template.status = "C".into();
+            template.revision = span.clone();
+            repo.stats(&[&span], &mut history, &template)
+        });
+        if session.is_ok() {
+            history.retain(|path, f| {
+                f.touched = touched(path);
+                f.touched
+            });
+        } else {
+            history.clear();
+            origin.push_str(" · session history unavailable");
+        }
+    }
     if let Some(span) = revision {
         template.scope = "Committed · origin...HEAD".into();
         template.status = "C".into();
         template.revision = span.clone();
         let mut committed = HashMap::new();
         if repo.stats(&[&span], &mut committed, &template).is_ok() {
-            append(committed.into_values().collect())
+            result.extend(
+                committed
+                    .into_values()
+                    .filter(|f| !history.contains_key(&f.path)),
+            );
         } else {
             origin.push_str(" · diff unavailable")
         }
     }
+    result.extend(history.into_values());
+    result.sort_by(|a, b| {
+        let rank = |f: &Change| {
+            (
+                !f.touched,
+                !f.revision.is_empty(),
+                std::cmp::Reverse(f.added.zip(f.removed).map(|(x, y)| x + y)),
+            )
+        };
+        rank(a).cmp(&rank(b)).then_with(|| a.path.cmp(&b.path))
+    });
     Ok(Changes {
+        model: evidence.model,
+        busy: evidence.busy,
         branch,
         origin,
         files: result,
@@ -654,20 +757,48 @@ pub fn patch(row: &Row, file: &Change) -> Result<String> {
     let repo = repository(&file.root)?;
     let mut result = String::new();
     let ranges = if file.revision.is_empty() {
-        vec![
-            ("Staged · HEAD → index", vec!["--cached"]),
-            ("Unstaged · index → worktree", vec![]),
-        ]
+        let unstaged = if file.status.contains('U') || matches!(file.status.as_str(), "AA" | "DD") {
+            ("Conflict · ours → worktree", vec!["--ours"])
+        } else {
+            ("Unstaged · index → worktree", vec![])
+        };
+        vec![("Staged · HEAD → index", vec!["--cached"]), unstaged]
     } else {
-        vec![("Committed · origin...HEAD", vec![file.revision.as_str()])]
+        vec![(file.scope.as_str(), vec![file.revision.as_str()])]
     };
     for (label, args) in ranges {
-        let diff = repo
-            .read(&[DIFF, &args, &["--", &file.path]].concat())
+        // Literal paths can match descendants. Check the names from this same Git read.
+        let raw = repo
+            .read(
+                &[
+                    DIFF,
+                    &["--raw", "-z", "--patch"],
+                    &args,
+                    &["--", &file.path],
+                ]
+                .concat(),
+            )
             .context("Diff unavailable or oversized")?;
-        if !diff.is_empty() {
-            result.push_str(&format!("{label}\n{diff}"));
+        if raw.is_empty() {
+            continue;
         }
+        let error = "Cannot isolate selected file";
+        let (names, diff) = raw.split_once("\0\0").context(error)?;
+        let fields = names.split('\0').collect::<Vec<_>>();
+        let valid = match fields.as_slice() {
+            [info, path] => info.starts_with(':') && *path == file.path,
+            // --ours can prepend an unmerged marker for the same path.
+            [marker, first, info, path] => {
+                args == ["--ours"]
+                    && marker.ends_with(" U")
+                    && *first == file.path
+                    && info.starts_with(':')
+                    && *path == file.path
+            }
+            _ => false,
+        };
+        ensure!(valid && !diff.is_empty(), error);
+        result.push_str(&format!("{label}\n{diff}"));
     }
     if result.is_empty() {
         result.push_str("No patch available")

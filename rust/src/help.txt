@@ -6,7 +6,7 @@ Uppercase = Shift + letter. Ctrl is Control on Mac, Windows and Linux keyboards.
 / search · Ctrl+U clear · G group by status, project, ticket or agent
 t Need Attention · T toggle Auto in that tab
 Tab filter · a all · c Codex · l Claude · P OpenCode · i Antigravity
-e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo
+e rename · p pin · d reviewed · x archive tree · X section · H hidden · u undo · y confirm
 
 3 · Inspect
 m actions · Space answer · v Git · J Jira · U daily usage
@@ -17,9 +17,16 @@ W use two windows or return and focus the side pane
 O choose display for all agents · click or Enter to switch
 Enter open · o window · n new agent · N new window · r/R remote (confirm)
 D delegate this task · M new job · f refresh · b close side
+New agent · @co or @agy then Tab or Enter · ↑↓ choose · Tab completes ./paths
 
 5 · Agent console
 Ctrl+B then v Changes · Ctrl+B then → focus · click or Enter diff · q close
-Drag to copy · Click a web link to open it · Cmd+V to paste
-Ctrl+B then Shift+O display · h list · q shell · Shift+N new window · Shift+D delegate
+Recorded PR · e explain change · M review on GitHub · Drag to copy · Cmd+V to paste
+Ctrl+B then h dashboard (pauses Auto) · q shell · Shift+O display · Shift+N new window · Shift+D delegate
 Window placement, desktop alerts and link opening require macOS.
+
+6 · Open file
+Mac · wheel or trackpad · Cmd+C copy · Cmd+W close · Explain file on demand
+Terminal · wheel 3 lines · ↑↓ 2 · j/k 1 · ←→ pan · e explain · q close
+Click Overview or press r to refresh · ★ patches only · same Claude or Codex model
+~/.config/agentwatch/explain-change · off / session / session-overview

@@ -25,7 +25,7 @@ AgentWatch currently targets **macOS**. The computer running AgentWatch determin
 | Choose the agent display | `⇧ O` | `Shift+O` | `Shift+O` |
 | Toggle Changes | `⌃ B` then `v` | `Ctrl+B` then `v` | `Ctrl+B` then `v` |
 | Focus Changes | `⌃ B` then `→` | `Ctrl+B` then `→` | `Ctrl+B` then `→` |
-| Return from the side pane | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
+| Return to the dashboard | `⌃ B` then `h` | `Ctrl+B` then `h` | `Ctrl+B` then `h` |
 | Clear a text field | `⌃ U` | `Ctrl+U` | `Ctrl+U` |
 | Move one page | `Page Up` / `Page Down` or `Fn+↑` / `Fn+↓` | `Page Up` / `Page Down` | `Page Up` / `Page Down` |
 | Erase a character | `Delete ⌫` | `Backspace` | `Backspace` |
@@ -84,21 +84,28 @@ Press **m** to see the current Enter action and layout options. After **o** or *
 | `p` | Pin or unpin the selected session. |
 | `e` | Edit its local name. Save an empty name to reset. |
 | `d` | Mark the current reply revision reviewed for this run. |
+| `y` / `n` in a confirmation | Approve or cancel hiding, closing or quitting with live sessions. Enter defaults to Cancel. |
 | `x` / `Shift+X` | Archive an agent and its loaded subagents / the visible section. In Hidden, restore one row / the visible section. |
 | `Shift+H` / `u` | Toggle hidden view / undo the last visibility change. |
 
 ## 6. Inside an agent
 
-These sequences apply to the side pane in AgentWatch’s private tmux server. Press **Ctrl+B**, release both keys, then press the second key. In a custom tmux server, use its bindings to focus the dashboard. From a separate Terminal window, switch back to the dashboard window for list actions.
+These sequences apply to agent panes in AgentWatch’s private tmux server. Press **Ctrl+B**, release both keys, then press the second key. In a custom tmux server, use its bindings to focus the dashboard. Use **Ctrl+B** then **h** to raise the Apple Terminal dashboard from a separate agent window.
 
 | Sequence | Action |
 | --- | --- |
 | `Ctrl+B` then `v` | Toggle [Changes](guide.md#review-changed-files) in a local Git session. In a narrow window, open the list full size. |
 | `Ctrl+B` then `→` or `←` | Focus the sidebar on the right or return to the agent on the left. |
-| Click a file or press `↑` / `↓` then `Enter` | Open the file’s patch in a separate tmux window. |
-| `↑` / `↓`, page keys, `←` / `→` | Scroll the patch vertically or horizontally. |
+| Click a file or press `↑` / `↓` then `Enter` | Open a separate read-only Mac window with code colors and +/- markers. |
+| Wheel or trackpad | Scroll the open patch. Use **Cmd+C** to copy selected text. |
+| **Explain file** or `e` in a terminal patch | Request an [optional explanation](guide.md#explain-an-open-file) of the selected eligible file from the session model. |
+| **Explain change** or `e` in Changes, with or without a PR | Refresh the session overview. |
+| **Review & merge** or `Shift+M` | Confirm opening the conversation’s recorded PR in your browser. Review and merge on GitHub. |
+| Click **Overview** or press `r` in Changes | Rerun the cached summary with `session-overview` enabled. Automatic summaries cover changed ★ patches after a turn finishes. |
+| Red close button, `Cmd+W`, `q` or `Esc` | Close the Mac viewer. |
+| Terminal patch | Wheel scrolls three lines in private tmux. Arrows move two lines, `k` / `j` one, page keys one page. `←` / `→` pan. |
 | `q` or `Esc` in Changes | Close the patch or list. From a full-size list, close both in turn. |
-| `Ctrl+B` then `h` or `Shift+H` | Hide the side pane and expand the dashboard. |
+| `Ctrl+B` then `h` or `Shift+H` | Return to the dashboard, preserve the agent and pause Auto. |
 | `Ctrl+B` then `Shift+O` | Move the active side conversation to the chosen display and focus it. |
 | `Ctrl+B` then `Shift+N` | Open the new-agent picker in Terminal. |
 | `Ctrl+B` then `Shift+D` | Delegate from the active side session. |
@@ -111,7 +118,9 @@ These sequences apply to the side pane in AgentWatch’s private tmux server. Pr
 | Actions and displays | `↑` `↓` or `k` `j`, then `Enter`. A listed action shortcut or a one-digit screen number selects directly. `m`, `q` or `Esc` closes. |
 | Help, preview, Git and usage | Scroll with arrows, `j`, `k` or page keys. Return with `Esc`, `q`, `Space` or `Enter`. |
 | Search and rename | Type, `Backspace` to edit, `Ctrl+U` to clear, `Enter` to save, `Esc` to cancel. |
-| New agent or job | `Tab` or `→` selects the next agent. `Shift+Tab` or `←` selects the previous one. Type a project or path, edit with `Backspace` or `Ctrl+U`, choose with `↑` `↓`, then press `Enter`. `Esc` cancels. |
+| Local agent (`n` or `Shift+N`) | Type `@co` or `@agy`, choose with `↑` / `↓` and accept with `Tab` or `Enter`. |
+| Local folder | Start with `/`, `~/`, `./` or `../`. Choose with `↑` / `↓`, complete with `Tab` and launch with `Enter`. |
+| New agent or job | In an empty field, `Tab` or `→` selects the next agent. `Shift+Tab` or `←` selects the previous one. Type a project or path, edit with `Backspace` or `Ctrl+U`, choose with `↑` / `↓`, then press `Enter`. `Esc` cancels. |
 | Locked handoff | Change the agent with Tab or horizontal arrows. The project stays fixed. `Enter` continues, `Esc` cancels. |
 
 ## 8. Delegation and remote control

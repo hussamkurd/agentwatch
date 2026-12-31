@@ -32,6 +32,8 @@ pub struct View {
     pub rows: Vec<Row>,
     pub sections: Vec<(String, std::ops::Range<usize>)>,
     pub children: HashSet<Id>,
+    pub counts: HashMap<Id, usize>,
+    pub unlinked: usize,
 }
 pub fn reason(r: &Row, attention: &str) -> String {
     if !attention.is_empty() {
@@ -159,12 +161,60 @@ impl Filter {
             .iter()
             .map(|r| (r.id(), label(r, self.mode)))
             .collect();
+        let mut counts = HashMap::new();
+        let mut unlinked = 0;
+        let mut folded = HashSet::new();
+        if (query.is_empty() || tab == ATTENTION) && tab != "Mini" {
+            // A session may spawn more children after it was hidden. Resolve
+            // ancestry across the visibility boundary without changing saved state.
+            let links: HashMap<_, _> = rows
+                .iter()
+                .filter(|r| !r.mini)
+                .map(|r| (r.id(), r.parent.as_ref()))
+                .collect();
+            let orphaned: HashSet<_> = rows
+                .iter()
+                .filter(|r| r.helper && r.parent.is_none())
+                .map(Row::id)
+                .collect();
+            for id in links.keys() {
+                let mut root = id;
+                let mut seen = HashSet::new();
+                while let Some(Some(parent)) = links.get(root) {
+                    if reasons.contains_key(root) {
+                        break;
+                    }
+                    if !links.contains_key(*parent) {
+                        if state.hidden.contains(*parent) {
+                            root = parent;
+                        }
+                        break;
+                    }
+                    if !seen.insert(root) {
+                        root = id;
+                        break;
+                    }
+                    root = parent;
+                }
+                if orphaned.contains(root) && !reasons.contains_key(root) && !self.hidden {
+                    if labels.contains_key(id) {
+                        unlinked += 1;
+                    }
+                    folded.insert(id.clone());
+                } else if root != id && (state.hidden.contains(root) || !state.hidden.contains(id))
+                {
+                    *counts.entry(root.clone()).or_insert(0) += 1;
+                    folded.insert(id.clone());
+                }
+            }
+            matches.retain(|r| !folded.contains(&r.id()));
+        }
         let mut parents = HashMap::new();
         if tab != ATTENTION {
             for r in matches.iter().filter(|r| r.mini) {
                 if let Some(parent) = &r.parent {
                     let id = r.id();
-                    if labels.get(parent) != labels.get(&id) {
+                    if folded.contains(parent) || labels.get(parent) != labels.get(&id) {
                         continue;
                     }
                     let mut root = parent;
@@ -221,6 +271,8 @@ impl Filter {
             groups[i].1.push(r);
         }
         let mut view = View {
+            counts,
+            unlinked,
             rows: vec![],
             sections: vec![],
             children: parents.keys().cloned().collect(),
@@ -266,6 +318,81 @@ mod tests {
             status: status.into(),
             ..Row::default()
         }
+    }
+
+    #[test]
+    fn consultation_counts_and_input_survive_cross_provider_filters() {
+        let root = row("Codex", "main", "Review");
+        let mut helper = row("Claude", "helper", "Review");
+        helper.helper = true;
+        helper.title = "Review".into();
+        let state = State::default();
+        let mut filter = Filter::default();
+        let none = HashMap::new();
+        let orphan = filter.project(std::slice::from_ref(&helper), &state, &none);
+        assert!(orphan.rows.is_empty());
+        assert_eq!(orphan.unlinked, 1);
+        helper.parent = Some(root.id());
+        let rows = [root.clone(), helper.clone()];
+        assert_eq!(filter.project(&rows, &state, &none).counts[&root.id()], 1);
+        filter.tab = 6;
+        assert_eq!(filter.project(&rows, &state, &none).rows.len(), 1);
+        filter.query = "Review".into();
+        assert!(filter.project(&rows, &state, &none).rows.is_empty());
+        let input = HashMap::from([(helper.id(), "Input needed".into())]);
+        assert_eq!(
+            filter.project(&rows, &state, &input).rows[0].id(),
+            helper.id()
+        );
+        filter.tab = 2;
+        filter.query.clear();
+        assert!(filter.project(&rows, &state, &none).rows.is_empty());
+        filter.query = "Review".into();
+        assert_eq!(filter.project(&[root, helper], &state, &none).rows.len(), 1);
+    }
+
+    #[test]
+    fn subagents_leave_decisions_orphans_and_cycles_visible() {
+        let mut parent = row("Codex", "parent", "Review");
+        let mut child = row("Codex", "child", "Review");
+        child.parent = Some(parent.id());
+        let mut state = State::default();
+        let filter = Filter::default();
+        let rows = [parent.clone(), child.clone()];
+        let none = HashMap::new();
+        assert_eq!(filter.project(&rows, &state, &none).counts[&parent.id()], 1);
+        let reasons = HashMap::from([(child.id(), "Input needed".into())]);
+        assert_eq!(
+            filter.project(&rows, &state, &reasons).rows[0].id(),
+            child.id()
+        );
+        parent.parent = Some(child.id());
+        assert_eq!(
+            filter
+                .project(&[parent.clone(), child.clone()], &state, &none)
+                .rows
+                .len(),
+            2
+        );
+        state.hidden.insert(parent.id());
+        assert!(filter.project(&rows, &state, &none).rows.is_empty());
+        assert_eq!(
+            filter.project(&rows, &state, &reasons).rows[0].id(),
+            child.id()
+        );
+        assert!(filter.project(&rows[1..], &state, &none).rows.is_empty());
+        assert_eq!(
+            filter
+                .project(&rows[1..], &State::default(), &none)
+                .rows
+                .len(),
+            1
+        );
+        let hidden = Filter {
+            hidden: true,
+            ..Default::default()
+        };
+        assert_eq!(hidden.project(&rows, &state, &none).counts[&parent.id()], 1);
     }
 
     #[test]

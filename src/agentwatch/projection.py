@@ -19,6 +19,8 @@ class Projection(NamedTuple):
     sections: list
     children: set
     reasons: dict
+    counts: dict
+    unlinked: int
 
 
 def _reason(row, insight):
@@ -125,6 +127,28 @@ def project(
         for child, parent in parents.items()
         if child in labels and parent in labels and labels[child] == labels[parent]
     }
+    counts, folded = Counter(), set()
+    unlinked = 0
+    if (not query or selected_filter == ATTENTION) and selected_filter != "Mini":
+        # Include hidden ancestors so later spawns stay with the archived session.
+        links = {r.identity: r.parent for r in rows if not r.mini}
+        orphaned = {r.identity for r in rows if r.helper and not r.parent}
+        for key in links:
+            root, seen = key, set()
+            while root in links and root not in reasons and (links[root] in links or links[root] in hidden):
+                if root in seen:
+                    root = key
+                    break
+                seen.add(root)
+                root = links[root]
+            if root in orphaned and root not in reasons and not show_hidden:
+                unlinked += int(key in labels)
+                folded.add(key)
+            elif root != key and (root in hidden or key not in hidden):
+                counts[root] += 1
+                folded.add(key)
+        matching = [r for r in matching if r.identity not in folded]
+        parents = {k: v for k, v in parents.items() if v not in folded}
     urgent = set(reasons)
     for key in reasons:
         urgent.update(_ancestors(key, parents))
@@ -161,4 +185,4 @@ def project(
         if mode == "Project" and names[Path(heading).name] == 1:
             heading = Path(heading).name or "/"
         sections.append((color, heading, items))
-    return Projection(rows, visible, view, sections, set(parents), reasons)
+    return Projection(rows, visible, view, sections, set(parents), reasons, counts, unlinked)

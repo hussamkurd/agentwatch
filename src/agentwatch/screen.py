@@ -96,6 +96,8 @@ def draw(
             title = prefs.aliases.get(key) or short_title(row)
             if row.mini and not title.startswith("Mini ·"):
                 title = "Mini · " + title
+            if n := projection.counts.get(key):
+                title = f"[{n}] {title}"
             if key in live:
                 title = "● " + title
             display = row._replace(title=title, work=note if w >= 54 else "")
@@ -115,11 +117,15 @@ def draw(
     if start and visible and not (visible[0][1] & curses.A_BOLD):
         visible[0] = next(item for item in reversed(lines[:start]) if item[1] & curses.A_BOLD)
     label = f"{label_mode} ({len(view)})"
+    if projection.unlinked and label_mode != ATTENTION:
+        label += f" · {projection.unlinked} unlinked helpers"
     toggle = "T Auto " + ("on" if auto else "off")
     if label_mode == ATTENTION:
         label += " · " + toggle
     scope = f"/{query}" if query else mode
     alerts = "alerts on" if prefs.alerts else "alerts off"
+    if label_mode == "All" and not query.strip():
+        rows = view
     counts = "  ".join(
         f"{sum(r.app == app for r in rows)} {app}" for app in PROVIDERS
     )
